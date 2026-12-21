@@ -1,0 +1,21 @@
+{
+  "manifest_version": 2,
+  "name": "Aurora Ad Shield",
+  "version": "1.0",
+  "description": "Blocks common ad hosts inside Aurora.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "aurora-ads@ace.aurora"
+    }
+  },
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "permissions": [
+    "webRequest",
+    "webRequestBlocking",
+    "<all_urls>",
+    "nativeMessaging",
+    "geckoViewAddons"
+  ]
+}

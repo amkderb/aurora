@@ -1,0 +1,23 @@
+{
+  "manifest_version": 2,
+  "name": "Aurora Page Helper",
+  "version": "1.0",
+  "description": "Lets Aurora scan pages for videos, pull reader text, force dark mode and tidy ads.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "aurora@ace.aurora"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["aurora_page.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons"
+  ]
+}
