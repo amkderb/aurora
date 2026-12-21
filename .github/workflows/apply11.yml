@@ -15,7 +15,7 @@ jobs:
           ref: main
       - name: Lay the 1.1 source over the repo and push
         run: |
-          curl -fsSL https://github.com/amkderb/aurora/releases/download/latest/aur11-upload.tar.gz -o /tmp/a.tgz
+          curl -fsSL https://github.com/amkderb/aurora/releases/download/latest/aur11-upload2.tar.gz -o /tmp/a.tgz
           tar xzf /tmp/a.tgz -C /tmp
           cp -R /tmp/aurora-main/. .
           rm -f .github/workflows/apply11.yml
