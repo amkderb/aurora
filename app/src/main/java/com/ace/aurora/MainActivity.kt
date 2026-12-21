@@ -1,0 +1,387 @@
+package com.ace.aurora
+
+import android.os.Bundle
+import android.view.View
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.launch
+import org.mozilla.geckoview.GeckoView
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                AuroraApp()
+            }
+        }
+    }
+}
+
+@Composable
+fun AuroraApp() {
+    val ctx = LocalContext.current
+    val browser = remember { AuroraBrowser(ctx.applicationContext) }
+    val scope = rememberCoroutineScope()
+    var sheet by remember { mutableStateOf("") }
+    var reader by remember { mutableStateOf<ReaderArticle?>(null) }
+    var detect by remember { mutableStateOf<DetectState?>(null) }
+    var findOpen by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
+    var findInfo by remember { mutableStateOf<FindInfo?>(null) }
+
+    fun tip(msg: String) {
+        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    LaunchedEffect(Unit) {
+        browser.ensureEngine()
+    }
+
+    val active = browser.activeTab
+    val addr = if (active == null || active.isHome) "" else active.url
+    val tabProgress = active?.progress ?: 0
+    val loading = active?.loading == true && tabProgress in 1..99
+
+    Box(Modifier.fillMaxSize().background(A.Ink)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            AddressBar(
+                address = addr,
+                privateTab = active?.isPrivate == true,
+                loading = loading,
+                secure = active?.secure == true,
+                onGo = { text -> browser.navigate(text) },
+                onAskPally = { browser.askPally() }
+            )
+            if (loading) {
+                Box(Modifier.fillMaxWidth().height(2.dp).background(A.Line)) {
+                    Box(
+                        Modifier.fillMaxWidth((tabProgress.coerceIn(0, 100) / 100f)).height(2.dp).background(A.Emerald)
+                    )
+                }
+            }
+            if (findOpen) {
+                FindBar(
+                    query = findQuery,
+                    info = findInfo,
+                    onQuery = { q ->
+                        findQuery = q
+                        scope.launch { findInfo = browser.find(q, true) }
+                    },
+                    onNext = { scope.launch { findInfo = browser.find(findQuery, true) } },
+                    onPrev = { scope.launch { findInfo = browser.find(findQuery, false) } },
+                    onClose = {
+                        findOpen = false
+                        findQuery = ""
+                        findInfo = null
+                        browser.clearFind()
+                    }
+                )
+            }
+            if (active != null && active.error.isNotBlank() && !active.isHome) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFF2A1215)).clickable { active.error = "" }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(active.error, color = Color(0xFFFFB4AB), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("\u2715", color = Color(0xFFFFB4AB), fontSize = 12.sp)
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { c ->
+                        GeckoView(c).also { gv ->
+                            try {
+                                gv.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+                            } catch (_: Throwable) {
+                            }
+                            try {
+                                gv.coverUntilFirstPaint(0xFF070B12.toInt())
+                            } catch (_: Throwable) {
+                            }
+                            browser.attachView(gv)
+                        }
+                    },
+                    update = { gv ->
+                        browser.attachView(gv)
+                        val tab = browser.activeTab
+                        if (tab != null && !tab.isHome && tab.session != null) {
+                            val s = tab.session
+                            if (s != null && gv.session !== s) {
+                                try {
+                                    gv.setSession(s)
+                                } catch (_: Throwable) {
+                                }
+                            }
+                            gv.visibility = View.VISIBLE
+                        } else {
+                            gv.visibility = View.INVISIBLE
+                        }
+                    }
+                )
+                if (active == null || active.isHome) {
+                    HomeScreen(
+                        stats = HomeStats(
+                            tabCount = browser.tabs.size,
+                            blocked = browser.blocked,
+                            blockAds = browser.blockAdsOn,
+                            privateTab = active?.isPrivate == true,
+                            lastTitle = browser.store.history.firstOrNull()?.title ?: ""
+                        ),
+                        onContinue = {
+                            val last = browser.store.history.firstOrNull()?.url ?: "https://m.youtube.com"
+                            browser.openUrlInActiveTab(last)
+                        },
+                        onShortcut = { name -> browser.openUrlInActiveTab(shortcutUrl(name)) },
+                        onPill = { name -> browser.openUrlInActiveTab(shortcutUrl(name)) }
+                    )
+                }
+            }
+            PageTabs(
+                tabs = browser.tabs,
+                activeId = browser.activeId,
+                onPick = { browser.selectTab(it) },
+                onClose = { browser.closeTab(it) },
+                onNew = { browser.newTab() }
+            )
+            BottomNav(
+                tabCount = browser.tabs.size,
+                onBack = { browser.goBack() },
+                onForward = { browser.goForward() },
+                onHome = { browser.goHome() },
+                onTabs = { sheet = "tabs" },
+                onDownloads = { sheet = "downloads" },
+                onMore = { sheet = "more" }
+            )
+        }
+
+        val anySheet = sheet.isNotEmpty() || detect != null
+        AnimatedVisibility(visible = anySheet, enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
+            Box(
+                Modifier.fillMaxSize().background(Color(0x99000000)).clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    sheet = ""
+                    detect = null
+                }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = sheet == "more",
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            MoreSheet(
+                blockAds = browser.blockAdsOn,
+                blocked = browser.blocked,
+                forceDark = browser.forceDarkOn,
+                desktop = browser.desktopDefault,
+                bookmarked = browser.isBookmarked(),
+                onToggleAds = { browser.setBlockAds(!browser.blockAdsOn) },
+                onClose = { sheet = "" },
+                onAction = { id ->
+                    when (id) {
+                        "incognito" -> {
+                            sheet = ""
+                            browser.newTab(private = true)
+                            tip("Private tab - nothing is saved")
+                        }
+                        "downloads" -> sheet = "downloads"
+                        "bookmarks" -> sheet = "bookmarks"
+                        "history" -> sheet = "history"
+                        "reader" -> {
+                            sheet = ""
+                            scope.launch {
+                                val a = browser.readerMode()
+                                if (a == null) tip("No readable article found on this page") else reader = a
+                            }
+                        }
+                        "pdf" -> {
+                            sheet = ""
+                            scope.launch { tip(browser.savePdf()) }
+                        }
+                        "find" -> {
+                            sheet = ""
+                            findOpen = true
+                            findQuery = ""
+                            findInfo = null
+                        }
+                        "desktop" -> {
+                            sheet = ""
+                            browser.toggleDesktop()
+                            tip(if (browser.desktopDefault) "Desktop site on" else "Mobile site on")
+                        }
+                        "dark" -> {
+                            sheet = ""
+                            browser.toggleForceDark()
+                            tip(if (browser.forceDarkOn) "Force dark on" else "Force dark off")
+                        }
+                        "screenshot" -> {
+                            sheet = ""
+                            scope.launch { tip(browser.screenshot()) }
+                        }
+                        "share" -> {
+                            sheet = ""
+                            browser.sharePage()
+                        }
+                        "askpally" -> {
+                            sheet = ""
+                            browser.askPally()
+                        }
+                        "detect" -> {
+                            sheet = ""
+                            val d = DetectState()
+                            d.loading = true
+                            detect = d
+                            scope.launch { detect = browser.detectVideos() }
+                        }
+                        "reload" -> {
+                            sheet = ""
+                            browser.reload()
+                        }
+                        "bookmark" -> {
+                            sheet = ""
+                            browser.toggleBookmark()
+                        }
+                        else -> sheet = ""
+                    }
+                }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = detect != null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            val d = detect ?: DetectState()
+            DetectSheet(
+                state = d,
+                onClose = { detect = null },
+                onRefresh = {
+                    val nd = DetectState()
+                    nd.loading = true
+                    detect = nd
+                    scope.launch { detect = browser.detectVideos() }
+                },
+                onSend = { item ->
+                    browser.sendToSonar(item.url)
+                    detect = null
+                }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = sheet == "tabs",
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            TabsSheet(
+                tabs = browser.tabs,
+                activeId = browser.activeId,
+                onPick = { browser.selectTab(it); sheet = "" },
+                onCloseTab = { browser.closeTab(it) },
+                onNewTab = { browser.newTab(); sheet = "" },
+                onNewPrivate = { browser.newTab(private = true); sheet = "" },
+                onClose = { sheet = "" }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = sheet == "downloads",
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            DownloadsSheet(
+                items = browser.store.downloads,
+                onOpen = { browser.openDownload(it) },
+                onClear = { browser.clearFinishedDownloads() },
+                onClose = { sheet = "" }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = sheet == "bookmarks",
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            BookmarksSheet(
+                items = browser.store.bookmarks,
+                onOpen = { bm ->
+                    sheet = ""
+                    browser.openUrlInActiveTab(bm.url)
+                },
+                onRemove = { bm -> browser.removeBookmark(bm.url) },
+                onClose = { sheet = "" }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = sheet == "history",
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            HistorySheet(
+                items = browser.store.history,
+                onOpen = { h ->
+                    sheet = ""
+                    browser.openUrlInActiveTab(h.url)
+                },
+                onClear = { browser.clearHistory() },
+                onClose = { sheet = "" }
+            )
+        }
+
+        val article = reader
+        if (article != null) {
+            ReaderOverlay(article = article, onClose = { reader = null })
+        }
+    }
+}
