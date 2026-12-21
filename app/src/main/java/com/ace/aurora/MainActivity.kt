@@ -67,11 +67,11 @@ fun AuroraApp() {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val addressFocused = remember { mutableStateOf(false) }
+    var kbTick by remember { mutableStateOf(0) }
     fun dropAddressKeyboard() {
         if (addressFocused.value) {
             addressFocused.value = false
-            focusManager.clearFocus(force = true)
-            keyboard?.hide()
+            kbTick++
         }
     }
     var sheet by remember { mutableStateOf("") }
@@ -103,7 +103,8 @@ fun AuroraApp() {
                 secure = active?.secure == true,
                 onGo = { text -> browser.navigate(text) },
                 onAskPally = { browser.askPally() },
-                onFocusChange = { addressFocused.value = it }
+                onFocusChange = { addressFocused.value = it },
+                dismissTick = kbTick
             )
             if (loading) {
                 Box(Modifier.fillMaxWidth().height(2.dp).background(A.Line)) {
