@@ -1,2 +1,40 @@
-# aurora
-Aurora: personal GeckoView browser (Kotlin + Compose), APK built by GitHub Actions
+# Aurora
+
+Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
+Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
+
+- Package: `com.ace.aurora`, version 1.0 (versionCode 1)
+- Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
+- Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
+- Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
+
+## What works in 1.0
+
+- GeckoView browsing: address bar accepts a URL or a search (DuckDuckGo), back / forward / home / refresh
+- Tabs: open, close, switch, tab count, new tab, new private (incognito) tab, pop-up / target=_blank opens a new tab
+- Home screen with hero, shortcuts (YouTube, Scribd, Bookworm, Quran, WhatsApp, Wikipedia) and live stats
+- More sheet: Incognito, Downloads, Bookmarks, History, Reader mode, Save as PDF, Find in page, Desktop site, Force dark, Screenshot, Share page, Ask Pally, Detect videos, Reload page, Bookmark, Block ads + trackers
+- Downloads: Gecko's download response is streamed to Downloads/Aurora (MediaStore on Android 10+, public Downloads folder on older), with progress and tap-to-open
+- Bookmarks + History saved as JSON in the app's files, kept off private tabs
+- Reader mode: picks the main article, pulls title, byline and text into a serif reader overlay
+- Save as PDF: Gecko's own PDF export saved into Downloads/Aurora
+- Find in page: Gecko finder with highlight, count and next / previous
+- Force dark: injects a dark stylesheet (basic)
+- Screenshot: captures the GeckoView surface and saves a PNG to Downloads/Aurora
+- Detect videos: scans the page for `<video>`/`<audio>` tags and sources, iframes (YouTube / Vimeo / other embeds) and same-origin frame media, resource-timing media URLs, og/twitter meta tags, JSON-LD contentUrl, media URLs in the page HTML / player JSON, `.m3u8`/`.mpd` streams and links to media files; the sheet asks "Download with Sonar?" and sends the link to Sonar (package com.ace.songgrab) via intent, also copying it to the clipboard
+- Ask Pally: shares the current page title + URL into Pally's WhatsApp chat (wa.me/12132856642), falling back to the Android share sheet
+- Ad + tracker blocking: Gecko tracking protection per session plus a built-in ad-shield extension that blocks common ad hosts, plus cosmetic hiding of common ad slots; a counter shows how many were blocked; toggle in the More sheet
+
+## Extensions bundled as assets
+
+- `assets/aurora_ext` - content helper (id `aurora@ace.aurora`): native-messaging port for video detect, reader text, force dark, ping
+- `assets/aurora_ads` - ad shield (id `aurora-ads@ace.aurora`): background `webRequest` blocking list
+
+## Build
+
+The workflow copies the shared canvas icon set (`Icons.kt`) from the public `amkderb/aurora-demo` repo before Gradle runs.
+
+GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 2024.09.03) builds arm64-v8a and armeabi-v7a split APKs and publishes `aurora-arm64-<sha>.apk`, `aurora-arm32-<sha>.apk`, `aurora-<sha>.apk`, `aurora.apk` on the release `latest`.
+`Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
+
+Never set up for Google Play. Not built yet: per-site ad-block toggle, profiles, backup/restore, sync.
