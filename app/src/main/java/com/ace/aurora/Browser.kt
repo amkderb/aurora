@@ -292,6 +292,7 @@ class AuroraBrowser(private val app: Context) {
                 return false
             }
             AuroraGecko.extension = ext
+            Log.i(TAG, "gecko: content helper ready")
             try {
                 runtime.webExtensionController.setAllowedInPrivateBrowsing(ext, true)
             } catch (_: Throwable) {
@@ -301,6 +302,7 @@ class AuroraBrowser(private val app: Context) {
             val ads = ensureBuiltInExtension(runtime, ADS_URI, ADS_ID)
             if (ads != null) {
                 AuroraGecko.adsExtension = ads
+                Log.i(TAG, "gecko: ad shield ready")
                 try {
                     runtime.webExtensionController.setAllowedInPrivateBrowsing(ads, true)
                 } catch (_: Throwable) {
@@ -309,6 +311,7 @@ class AuroraBrowser(private val app: Context) {
                     ads.setMessageDelegate(object : WebExtension.MessageDelegate {
                         override fun onConnect(port: WebExtension.Port) {
                             adsPort = port
+                            Log.i(TAG, "gecko: ad shield connected")
                             try {
                                 port.setDelegate(object : WebExtension.PortDelegate {
                                     override fun onPortMessage(message: Any, port: WebExtension.Port) {}

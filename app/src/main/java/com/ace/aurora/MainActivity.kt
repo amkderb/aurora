@@ -33,9 +33,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -55,11 +58,22 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AuroraApp() {
     val ctx = LocalContext.current
     val browser = remember { AuroraBrowser(ctx.applicationContext) }
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val addressFocused = remember { mutableStateOf(false) }
+    fun dropAddressKeyboard() {
+        if (addressFocused.value) {
+            addressFocused.value = false
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
+        }
+    }
     var sheet by remember { mutableStateOf("") }
     var reader by remember { mutableStateOf<ReaderArticle?>(null) }
     var detect by remember { mutableStateOf<DetectState?>(null) }
@@ -88,7 +102,8 @@ fun AuroraApp() {
                 loading = loading,
                 secure = active?.secure == true,
                 onGo = { text -> browser.navigate(text) },
-                onAskPally = { browser.askPally() }
+                onAskPally = { browser.askPally() },
+                onFocusChange = { addressFocused.value = it }
             )
             if (loading) {
                 Box(Modifier.fillMaxWidth().height(2.dp).background(A.Line)) {
@@ -143,6 +158,10 @@ fun AuroraApp() {
                     },
                     update = { gv ->
                         browser.attachView(gv)
+                        gv.setOnTouchListener { _, _ ->
+                            dropAddressKeyboard()
+                            false
+                        }
                         val tab = browser.activeTab
                         if (tab != null && !tab.isHome && tab.session != null) {
                             val s = tab.session
@@ -168,11 +187,18 @@ fun AuroraApp() {
                             lastTitle = browser.store.history.firstOrNull()?.title ?: ""
                         ),
                         onContinue = {
+                            dropAddressKeyboard()
                             val last = browser.store.history.firstOrNull()?.url ?: "https://m.youtube.com"
                             browser.openUrlInActiveTab(last)
                         },
-                        onShortcut = { name -> browser.openUrlInActiveTab(shortcutUrl(name)) },
-                        onPill = { name -> browser.openUrlInActiveTab(shortcutUrl(name)) }
+                        onShortcut = { name ->
+                            dropAddressKeyboard()
+                            browser.openUrlInActiveTab(shortcutUrl(name))
+                        },
+                        onPill = { name ->
+                            dropAddressKeyboard()
+                            browser.openUrlInActiveTab(shortcutUrl(name))
+                        }
                     )
                 }
             }
@@ -185,12 +211,12 @@ fun AuroraApp() {
             )
             BottomNav(
                 tabCount = browser.tabs.size,
-                onBack = { browser.goBack() },
-                onForward = { browser.goForward() },
-                onHome = { browser.goHome() },
-                onTabs = { sheet = "tabs" },
-                onDownloads = { sheet = "downloads" },
-                onMore = { sheet = "more" }
+                onBack = { dropAddressKeyboard(); browser.goBack() },
+                onForward = { dropAddressKeyboard(); browser.goForward() },
+                onHome = { dropAddressKeyboard(); browser.goHome() },
+                onTabs = { dropAddressKeyboard(); sheet = "tabs" },
+                onDownloads = { dropAddressKeyboard(); sheet = "downloads" },
+                onMore = { dropAddressKeyboard(); sheet = "more" }
             )
         }
 

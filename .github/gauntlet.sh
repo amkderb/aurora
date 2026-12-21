@@ -16,6 +16,8 @@ SIZE=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1)
 W=${SIZE%x*}
 H=${SIZE#*x}
 echo "screen ${W}x${H}" > "$OUT/screen.txt"
+: > "$OUT/checks.txt"
+: > "$OUT/taps.txt"
 
 launch() {
   adb shell am force-stop "$PKG" || true
@@ -34,6 +36,21 @@ dump_ui() {
   adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1 || true
 }
 
+kb_shown() {
+  if adb shell dumpsys input_method 2>/dev/null | tr -d '\r' | grep -q 'mInputShown=true'; then echo yes; else echo no; fi
+}
+
+kb_off() {
+  if [ "$(kb_shown)" = "yes" ]; then
+    adb shell input keyevent 4 || true
+    sleep 1
+    echo "keyboard closed with BACK" >> "$OUT/taps.txt"
+  fi
+}
+
+# Tap the control whose text or content description matches. A Compose label often
+# reports zero bounds and sits inside its clickable parent, so walk up to the first
+# ancestor that has real bounds on screen.
 tap_text() {
   local want="$1"
   local mode="${2:-exact}"
@@ -46,22 +63,50 @@ try:
     root = ET.parse(path).getroot()
 except Exception:
     print(''); sys.exit(0)
-best_exact = None; best_any = None
+parent = {c: p for p in root.iter() for c in p}
+
+def own_bounds(n):
+    m = re.match(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', n.get('bounds') or '')
+    if not m:
+        return None
+    x1, y1, x2, y2 = (int(m.group(i)) for i in (1, 2, 3, 4))
+    if x2 > x1 and y2 > y1:
+        return (x1, y1, x2, y2)
+    return None
+
+def bounds(n):
+    cur = n
+    for _ in range(6):
+        if cur is None:
+            return None
+        b = own_bounds(cur)
+        if b is not None:
+            return b
+        cur = parent.get(cur)
+    return None
+
+best_exact = None
+best_any = None
 for n in root.iter('node'):
     txt = (n.get('text') or '').strip()
     desc = (n.get('content-desc') or '').strip()
-    m = re.match(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', n.get('bounds', ''))
-    if not m: continue
-    x1, y1, x2, y2 = (int(m.group(i)) for i in (1, 2, 3, 4))
+    b = bounds(n)
+    if b is None:
+        continue
+    x1, y1, x2, y2 = b
     cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-    if not (x2 > x1 and y2 > y1 and 0 <= cx < W and 0 <= cy < H): continue
+    if not (0 <= cx < W and 0 <= cy < H):
+        continue
     area = (x2 - x1) * (y2 - y1)
     for cand in (txt, desc):
-        if not cand: continue
+        if not cand:
+            continue
         if cand == want:
-            if best_exact is None or area > best_exact[0]: best_exact = (area, cx, cy)
+            if best_exact is None or area > best_exact[0]:
+                best_exact = (area, cx, cy)
         if mode != 'exact' and want.lower() in cand.lower():
-            if best_any is None or area > best_any[0]: best_any = (area, cx, cy)
+            if best_any is None or area > best_any[0]:
+                best_any = (area, cx, cy)
 best = best_exact if best_exact is not None else (best_any if mode != 'exact' else None)
 if best is not None:
     print(f"{best[1]} {best[2]}")
@@ -88,6 +133,7 @@ tap_xy() {
 # Bottom nav has 6 equal cells: 0 Back, 1 Forward, 2 Home, 3 Tabs, 4 Downloads, 5 More
 tap_nav() {
   local idx="$1"
+  kb_off
   local x y
   x=$(python3 -c "print(int($W * (0.10 + $idx * 0.164)))")
   y=$(python3 -c "print(int($H - 205))")
@@ -96,77 +142,79 @@ tap_nav() {
   echo "tapped nav $idx at $x $y" | tee -a "$OUT/taps.txt"
 }
 
+# check NAME WANT FILE : looks for WANT in the dumped xml (text or content-desc)
+check() {
+  local name="$1" want="$2" file="$3"
+  if grep -q -- "$want" "$file"; then
+    echo "$name: YES" >> "$OUT/checks.txt"
+  else
+    echo "$name: NO" >> "$OUT/checks.txt"
+  fi
+}
+
 launch
-sleep 7
+sleep 9
 shot 01-home 1
 dump_ui 01-home
-python3 - "$OUT/01-home.xml" "$OUT/checks.txt" <<'PY'
-import sys, xml.etree.ElementTree as ET
-try:
-    root = ET.parse(sys.argv[1]).getroot()
-except Exception:
-    root = None
-texts = []
-if root is not None:
-    for n in root.iter('node'):
-        t = (n.get('text') or '').strip()
-        d = (n.get('content-desc') or '').strip()
-        if t: texts.append(t)
-        if d: texts.append(d)
-blob = " | ".join(texts)
-open(sys.argv[2], 'a').write("home AURORA: " + ("YES" if "AURORA" in blob else "NO") + "\n")
-open(sys.argv[2], 'a').write("home address placeholder: " + ("YES" if "Search or type a URL" in blob else "NO") + "\n")
-open(sys.argv[2], 'a').write("home More: " + ("YES" if "More" in blob else "NO") + "\n")
-PY
+check "home AURORA" "AURORA" "$OUT/01-home.xml"
+check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
+check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
+check "home More" "More" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
-tap_text "Search or type a URL" contains || tap_xy $((W * 35 / 100)) 150
+tap_text "Address bar" contains || tap_xy $((W * 35 / 100)) 150
 sleep 2
 adb shell input text "example.com" || true
 sleep 1
 adb shell input keyevent 66 || true
 sleep 12
+kb_off
 shot 02-example 1
 dump_ui 02-example
-grep -q "Example Domain" "$OUT/02-example.xml" && echo "example.com loaded: YES" >> "$OUT/checks.txt" || echo "example.com loaded: NO" >> "$OUT/checks.txt"
+adb shell dumpsys input_method 2>/dev/null | tr -d '\r' | grep -o 'mInputShown=[a-z]*' | head -1 | sed 's/^/input method /' >> "$OUT/checks.txt"
+check "keyboard hidden after load" "mInputShown=false" "$OUT/checks.txt"
+check "example.com loaded" "Example Domain" "$OUT/02-example.xml"
 
 # 2) More sheet
 tap_nav 5
 sleep 2
 shot 03-more 1
 dump_ui 03-more
-grep -q "Detect videos" "$OUT/03-more.xml" && echo "more sheet: YES" >> "$OUT/checks.txt" || echo "more sheet: NO" >> "$OUT/checks.txt"
-grep -q "Block ads" "$OUT/03-more.xml" && echo "ad block toggle: YES" >> "$OUT/checks.txt" || echo "ad block toggle: NO" >> "$OUT/checks.txt"
+check "more sheet" "Block ads + trackers" "$OUT/03-more.xml"
+check "ad block toggle" "Block ads + trackers" "$OUT/03-more.xml"
+check "more detect tile" "Detect videos" "$OUT/03-more.xml"
 
-# 3) Detect videos on example.com
+# 3) Detect videos on a page with no video (example.com)
 tap_text "Detect videos" contains || true
-sleep 7
+sleep 8
 shot 04-detect-example 1
 dump_ui 04-detect-example
-grep -q "Detect videos" "$OUT/04-detect-example.xml" && echo "detect sheet opened: YES" >> "$OUT/checks.txt" || echo "detect sheet opened: NO" >> "$OUT/checks.txt"
+check "detect sheet opened" "Detect videos" "$OUT/04-detect-example.xml"
+check "detect empty page says none" "No videos found" "$OUT/04-detect-example.xml"
 tap_text "Close" exact || tap_xy $((W * 50 / 100)) 100
 sleep 1
 
-# 4) Video page
-tap_text "example.com" contains || tap_xy $((W * 35 / 100)) 150
-sleep 2
-adb shell input text "www.w3schools.com/html/html5_video.asp" || true
+# 4) Video page, typed straight into the address bar (replaces the old URL)
+tap_text "Address bar" contains || tap_xy $((W * 35 / 100)) 150
+sleep 1
+adb shell input text "w3schools.com/html/html5_video.asp" || true
 sleep 1
 adb shell input keyevent 66 || true
-sleep 14
+sleep 16
+kb_off
 shot 05-video-page 1
 dump_ui 05-video-page
-grep -q "HTML5 Video" "$OUT/05-video-page.xml" && echo "video page loaded: YES" >> "$OUT/checks.txt" || echo "video page loaded: NO" >> "$OUT/checks.txt"
+check "video page loaded" "HTML5 Video" "$OUT/05-video-page.xml"
 
 # 5) Detect videos on the video page
 tap_nav 5
 sleep 2
 tap_text "Detect videos" contains || true
-sleep 8
+sleep 9
 shot 06-detect-videos 1
 dump_ui 06-detect-videos
-grep -q "Download with Sonar" "$OUT/06-detect-videos.xml" && echo "detect found videos: YES" >> "$OUT/checks.txt" || echo "detect found videos: NO" >> "$OUT/checks.txt"
-grep -q "VIDEO" "$OUT/06-detect-videos.xml" && echo "detect row shown: YES" >> "$OUT/checks.txt" || echo "detect row shown: NO" >> "$OUT/checks.txt"
+check "detect found videos" "Download with Sonar" "$OUT/06-detect-videos.xml"
+check "detect row shown" "VIDEO" "$OUT/06-detect-videos.xml"
 tap_text "Close" exact || adb shell input keyevent 4 || true
 sleep 1
 
@@ -175,15 +223,30 @@ tap_nav 3
 sleep 2
 shot 07-tabs 1
 dump_ui 07-tabs
-grep -q "New tab" "$OUT/07-tabs.xml" && echo "tabs sheet: YES" >> "$OUT/checks.txt" || echo "tabs sheet: NO" >> "$OUT/checks.txt"
+check "tabs sheet" "New tab" "$OUT/07-tabs.xml"
 tap_text "New tab" contains || true
 sleep 3
 shot 08-newtab 1
+dump_ui 08-newtab
+check "new tab opens home" "AURORA" "$OUT/08-newtab.xml"
 
-# 7) Home button
+# 7) Back to the tabs list: two open, then switch to the first tab
+tap_nav 3
+sleep 2
+dump_ui 09-tabs-two
+check "tab count 2" "2 open" "$OUT/09-tabs-two.xml"
+tap_text "https://example.com/" contains || true
+sleep 3
+shot 10-back-on-tab 1
+dump_ui 10-back-on-tab
+check "switched back to tab 1" "Example Domain" "$OUT/10-back-on-tab.xml"
+
+# 8) Home button
 tap_nav 2
 sleep 2
-shot 09-home-again 1
+shot 11-home-again 1
+dump_ui 11-home-again
+check "home button returns home" "AURORA" "$OUT/11-home-again.xml"
 
 # Logs
 adb logcat -d | grep -i "AuroraGecko" > "$OUT/aurora.txt" || true
@@ -191,6 +254,11 @@ adb logcat -d | grep -i "FATAL EXCEPTION" > "$OUT/crash.txt" || true
 adb logcat -d > "$OUT/logcat.txt" || true
 PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
 echo "pid: $PID" >> "$OUT/checks.txt"
+check "gecko ready" "gecko: ready" "$OUT/aurora.txt"
+check "content helper ready" "content helper ready" "$OUT/aurora.txt"
+check "page bridge connected" "page bridge connected" "$OUT/aurora.txt"
+check "ad shield ready" "ad shield ready" "$OUT/aurora.txt"
+if [ -s "$OUT/crash.txt" ]; then echo "crash: YES" >> "$OUT/checks.txt"; else echo "crash: NO" >> "$OUT/checks.txt"; fi
 echo "--- checks ---"
 cat "$OUT/checks.txt" || true
 echo "--- aurora log ---"

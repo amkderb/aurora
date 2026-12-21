@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -42,6 +43,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AddressBar(
     address: String,
@@ -60,21 +65,28 @@ fun AddressBar(
     loading: Boolean,
     secure: Boolean,
     onGo: (String) -> Unit,
-    onAskPally: () -> Unit
+    onAskPally: () -> Unit,
+    onFocusChange: (Boolean) -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf(TextFieldValue(address)) }
     LaunchedEffect(address) {
         if (!focused) field = TextFieldValue(address)
+    }
+    fun dropKeyboard() {
+        focused = false
+        onFocusChange(false)
+        keyboard?.hide()
+        focusManager.clearFocus(force = true)
     }
     fun submit() {
         val t = field.text.trim()
         if (t.isNotEmpty()) {
             onGo(t)
             field = TextFieldValue(t)
-            focused = false
-            focusManager.clearFocus()
+            dropKeyboard()
         }
     }
     Row(
@@ -105,20 +117,27 @@ fun AddressBar(
                     cursorBrush = SolidColor(A.Emerald),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { submit() }),
-                    modifier = Modifier.fillMaxWidth().onKeyEvent { ev ->
-                        if (ev.type == KeyEventType.KeyDown && (ev.key == Key.Enter || ev.key == Key.NumPadEnter)) {
-                            submit()
-                            true
-                        } else {
-                            false
+                    modifier = Modifier.fillMaxWidth()
+                        .semantics {
+                            contentDescription = if (field.text.isEmpty()) "Address bar, Search or type a URL" else "Address bar"
                         }
-                    }.onFocusChanged { st ->
-                        val now = st.isFocused
-                        if (now && !focused) {
-                            field = field.copy(selection = TextRange(0, field.text.length))
+                        .onKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && (ev.key == Key.Enter || ev.key == Key.NumPadEnter)) {
+                                submit()
+                                true
+                            } else {
+                                false
+                            }
+                        }.onFocusChanged { st ->
+                            val now = st.isFocused
+                            if (now && !focused) {
+                                field = field.copy(selection = TextRange(0, field.text.length))
+                            }
+                            if (now != focused) {
+                                focused = now
+                                onFocusChange(now)
+                            }
                         }
-                        focused = now
-                    }
                 )
             }
         }
@@ -126,7 +145,7 @@ fun AddressBar(
         Row(
             Modifier.height(46.dp).clip(RoundedCornerShape(23.dp))
                 .background(Brush.horizontalGradient(listOf(A.Emerald, Color(0xFF25B06C))))
-                .clickable { onAskPally() }
+                .clickable { dropKeyboard(); onAskPally() }
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
