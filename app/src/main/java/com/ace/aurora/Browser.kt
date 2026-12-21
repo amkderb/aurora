@@ -1,0 +1,989 @@
+package com.ace.aurora
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.webkit.MimeTypeMap
+import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import org.mozilla.gecko.util.ThreadUtils
+import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebRequestError
+import org.mozilla.geckoview.WebResponse
+import java.io.InputStream
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.util.UUID
+import kotlin.coroutines.resume
+
+private const val TAG = "AuroraGecko"
+private const val EXT_URI = "resource://android/assets/aurora_ext/"
+private const val EXT_ID = "aurora@ace.aurora"
+private const val EXT_APP = "aurora"
+private const val ADS_URI = "resource://android/assets/aurora_ads/"
+private const val ADS_ID = "aurora-ads@ace.aurora"
+private const val ADS_APP = "aurora_bg"
+const val PALLY_WA = "https://wa.me/12132856642?text="
+
+/** One GeckoRuntime for the process, with the GeckoView 137 cold-start race guard. */
+object AuroraGecko {
+    @Volatile
+    private var runtime: GeckoRuntime? = null
+
+    @Volatile
+    private var failed: Boolean = false
+
+    @Volatile
+    var extension: WebExtension? = null
+
+    @Volatile
+    var adsExtension: WebExtension? = null
+
+    fun runtime(context: Context): GeckoRuntime? {
+        if (failed) return null
+        runtime?.let { return it }
+        return try {
+            // GeckoView 137 races itself on a cold start: GeckoRuntime.init() adds a
+            // ProcessLifecycleOwner observer whose onResume posts a clipboard refresh to
+            // ThreadUtils.sGeckoHandler before GeckoThread.run() has created that handler.
+            // Seed the handler on the main looper so the post lands.
+            if (ThreadUtils.sGeckoHandler == null) {
+                ThreadUtils.sGeckoHandler = Handler(Looper.getMainLooper())
+            }
+            val settings = GeckoRuntimeSettings.Builder()
+                .aboutConfigEnabled(false)
+                .consoleOutput(false)
+                .build()
+            val created = GeckoRuntime.create(context.applicationContext, settings)
+            runtime = created
+            created
+        } catch (e: Throwable) {
+            failed = true
+            Log.i(TAG, "gecko: runtime failed ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
+    }
+}
+
+private suspend fun ensureBuiltInExtension(rt: GeckoRuntime, uri: String, id: String): WebExtension? =
+    suspendCancellableCoroutine { cont ->
+        try {
+            rt.webExtensionController.ensureBuiltIn(uri, id).then(
+                object : GeckoResult.OnValueListener<WebExtension, Void> {
+                    override fun onValue(value: WebExtension?): GeckoResult<Void>? {
+                        if (cont.isActive) cont.resume(value)
+                        return null
+                    }
+                },
+                object : GeckoResult.OnExceptionListener<Void> {
+                    override fun onException(exception: Throwable): GeckoResult<Void>? {
+                        Log.i(TAG, "gecko: extension $id failed ${exception.message}")
+                        if (cont.isActive) cont.resume(null)
+                        return null
+                    }
+                }
+            )
+        } catch (e: Throwable) {
+            Log.i(TAG, "gecko: extension $id threw ${e.message}")
+            if (cont.isActive) cont.resume(null)
+        }
+    }
+
+private suspend fun awaitPdfStream(r: GeckoResult<InputStream>): InputStream? =
+    suspendCancellableCoroutine { cont ->
+        r.then(
+            object : GeckoResult.OnValueListener<InputStream, Void> {
+                override fun onValue(value: InputStream?): GeckoResult<Void>? {
+                    if (cont.isActive) cont.resume(value)
+                    return null
+                }
+            },
+            object : GeckoResult.OnExceptionListener<Void> {
+                override fun onException(exception: Throwable): GeckoResult<Void>? {
+                    if (cont.isActive) cont.resume(null)
+                    return null
+                }
+            }
+        )
+    }
+
+private suspend fun awaitBitmap(r: GeckoResult<Bitmap>): Bitmap? =
+    suspendCancellableCoroutine { cont ->
+        r.then(
+            object : GeckoResult.OnValueListener<Bitmap, Void> {
+                override fun onValue(value: Bitmap?): GeckoResult<Void>? {
+                    if (cont.isActive) cont.resume(value)
+                    return null
+                }
+            },
+            object : GeckoResult.OnExceptionListener<Void> {
+                override fun onException(exception: Throwable): GeckoResult<Void>? {
+                    if (cont.isActive) cont.resume(null)
+                    return null
+                }
+            }
+        )
+    }
+
+private suspend fun awaitFinder(r: GeckoResult<GeckoSession.FinderResult>): GeckoSession.FinderResult? =
+    suspendCancellableCoroutine { cont ->
+        r.then(
+            object : GeckoResult.OnValueListener<GeckoSession.FinderResult, Void> {
+                override fun onValue(value: GeckoSession.FinderResult?): GeckoResult<Void>? {
+                    if (cont.isActive) cont.resume(value)
+                    return null
+                }
+            },
+            object : GeckoResult.OnExceptionListener<Void> {
+                override fun onException(exception: Throwable): GeckoResult<Void>? {
+                    if (cont.isActive) cont.resume(null)
+                    return null
+                }
+            }
+        )
+    }
+
+/** Talks to the content helper extension on one tab's page. */
+class PageBridge {
+    private var port: WebExtension.Port? = null
+    private val pending = HashMap<Int, CancellableContinuation<String>>()
+    private var nextId = 1
+
+    fun attach(p: WebExtension.Port) {
+        port = p
+        try {
+            p.setDelegate(object : WebExtension.PortDelegate {
+                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                    handle(message)
+                }
+
+                override fun onDisconnect(port: WebExtension.Port) {
+                    if (this@PageBridge.port === port) this@PageBridge.port = null
+                }
+            })
+        } catch (e: Throwable) {
+            Log.i(TAG, "gecko: port delegate failed ${e.message}")
+        }
+    }
+
+    private fun handle(message: Any) {
+        val obj: JSONObject = when (message) {
+            is JSONObject -> message
+            is String -> try {
+                JSONObject(message)
+            } catch (_: Exception) {
+                return
+            }
+            else -> try {
+                JSONObject(message.toString())
+            } catch (_: Exception) {
+                return
+            }
+        }
+        val id = obj.optInt("id", -1)
+        if (id < 0) return
+        val result = if (obj.isNull("result")) "null" else obj.optString("result", "null")
+        val cont = pending.remove(id) ?: return
+        if (cont.isActive) cont.resume(result)
+    }
+
+    suspend fun call(op: String, arg: String = "", timeoutMs: Long = 6000L): String {
+        var waited = 0L
+        while (port == null && waited < 8000L) {
+            delay(100)
+            waited += 100
+        }
+        val p = port ?: return "null"
+        return withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine<String> { cont ->
+                val id = nextId++
+                pending[id] = cont
+                try {
+                    val msg = JSONObject()
+                    msg.put("id", id)
+                    msg.put("op", op)
+                    msg.put("arg", arg)
+                    p.postMessage(msg)
+                } catch (_: Throwable) {
+                    pending.remove(id)
+                    if (cont.isActive) cont.resume("null")
+                }
+                cont.invokeOnCancellation { pending.remove(id) }
+            }
+        } ?: "null"
+    }
+}
+
+class AuroraBrowser(private val app: Context) {
+    val store = AuroraStore(app)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val tabs = mutableStateListOf<TabState>()
+    var activeId by mutableStateOf("")
+    var engineState by mutableStateOf("starting")
+    var blocked by mutableStateOf(0)
+    var blockAdsOn by mutableStateOf(store.blockAds)
+    var forceDarkOn by mutableStateOf(store.forceDark)
+    var desktopDefault by mutableStateOf(store.desktop)
+
+    private var geckoView: GeckoView? = null
+    private var rt: GeckoRuntime? = null
+    private var adsPort: WebExtension.Port? = null
+
+    val activeTab: TabState?
+        get() = tabs.firstOrNull { it.id == activeId }
+
+    init {
+        val t = TabState(UUID.randomUUID().toString(), false)
+        tabs.add(t)
+        activeId = t.id
+    }
+
+    fun attachView(gv: GeckoView) {
+        geckoView = gv
+    }
+
+    private fun tip(msg: String) {
+        try {
+            Handler(Looper.getMainLooper()).post { Toast.makeText(app, msg, Toast.LENGTH_SHORT).show() }
+        } catch (_: Throwable) {}
+    }
+
+    suspend fun ensureEngine(): Boolean {
+        if (rt != null && AuroraGecko.extension != null) return true
+        if (engineState == "failed") return false
+        val runtime = AuroraGecko.runtime(app)
+        if (runtime == null) {
+            engineState = "failed"
+            return false
+        }
+        rt = runtime
+        if (AuroraGecko.extension == null) {
+            val ext = ensureBuiltInExtension(runtime, EXT_URI, EXT_ID)
+            if (ext == null) {
+                engineState = "failed"
+                Log.i(TAG, "gecko: content extension missing")
+                return false
+            }
+            AuroraGecko.extension = ext
+            try {
+                runtime.webExtensionController.setAllowedInPrivateBrowsing(ext, true)
+            } catch (_: Throwable) {
+            }
+        }
+        if (AuroraGecko.adsExtension == null) {
+            val ads = ensureBuiltInExtension(runtime, ADS_URI, ADS_ID)
+            if (ads != null) {
+                AuroraGecko.adsExtension = ads
+                try {
+                    runtime.webExtensionController.setAllowedInPrivateBrowsing(ads, true)
+                } catch (_: Throwable) {
+                }
+                try {
+                    ads.setMessageDelegate(object : WebExtension.MessageDelegate {
+                        override fun onConnect(port: WebExtension.Port) {
+                            adsPort = port
+                            try {
+                                port.setDelegate(object : WebExtension.PortDelegate {
+                                    override fun onPortMessage(message: Any, port: WebExtension.Port) {}
+                                    override fun onDisconnect(port: WebExtension.Port) {
+                                        if (adsPort === port) adsPort = null
+                                    }
+                                })
+                            } catch (_: Throwable) {
+                            }
+                            try {
+                                val m = JSONObject()
+                                m.put("op", "ads")
+                                m.put("on", blockAdsOn)
+                                port.postMessage(m)
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }, ADS_APP)
+                } catch (e: Throwable) {
+                    Log.i(TAG, "gecko: ads delegate failed ${e.message}")
+                }
+            } else {
+                Log.i(TAG, "gecko: ad shield extension missing, using tracking protection only")
+            }
+        }
+        engineState = "ready"
+        Log.i(TAG, "gecko: ready blocked=tracking-protection")
+        return true
+    }
+
+    private fun createSessionFor(tab: TabState): Boolean {
+        val runtime = rt ?: return false
+        val ext = AuroraGecko.extension ?: return false
+        if (tab.session != null) return true
+        val desktop = tab.desktop || desktopDefault
+        val settings = GeckoSessionSettings.Builder()
+            .usePrivateMode(tab.isPrivate)
+            .useTrackingProtection(blockAdsOn)
+            .userAgentMode(if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+            .viewportMode(if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+            .build()
+        val session = GeckoSession(settings)
+        val bridge = PageBridge()
+        session.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
+            override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
+                tab.canBack = canGoBack
+            }
+
+            override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
+                tab.canForward = canGoForward
+            }
+
+            override fun onLoadError(
+                session: GeckoSession,
+                uri: String?,
+                error: WebRequestError
+            ): GeckoResult<String>? {
+                val msg = error.message ?: "load failed"
+                tab.error = "Page didn't load: $msg"
+                tab.loading = false
+                Log.i(TAG, "gecko: load error $msg")
+                return null
+            }
+
+            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                val t = newTab(null, tab.isPrivate, true)
+                if (!createSessionFor(t)) return null
+                t.isHome = false
+                t.url = uri
+                t.title = titleForUrl(uri)
+                try {
+                    t.session?.loadUri(uri)
+                } catch (_: Throwable) {
+                }
+                return if (t.session != null) GeckoResult.fromValue(t.session) else null
+            }
+        })
+        session.setContentDelegate(object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String?) {
+                if (!title.isNullOrBlank()) {
+                    tab.title = title
+                    if (!tab.isPrivate && tab.url.startsWith("http")) store.updateHistoryTitle(tab.url, title)
+                }
+            }
+
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                startDownload(tab, response)
+            }
+
+            override fun onCrash(session: GeckoSession) {
+                tab.error = "The page stopped responding. Tap refresh to try again."
+                Log.i(TAG, "gecko: content crashed")
+            }
+
+            override fun onCloseRequest(session: GeckoSession) {
+                closeTab(tab)
+            }
+        })
+        session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) {
+                tab.loading = true
+                tab.progress = 5
+                tab.error = ""
+                if (url.startsWith("http")) {
+                    tab.url = url
+                    tab.secure = url.startsWith("https://")
+                    tab.isHome = false
+                }
+                try {
+                    geckoView?.coverUntilFirstPaint(0xFF070B12.toInt())
+                } catch (_: Throwable) {
+                }
+                Log.i(TAG, "gecko: page start $url")
+            }
+
+            override fun onProgressChange(session: GeckoSession, progress: Int) {
+                tab.progress = progress
+            }
+
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                tab.loading = false
+                tab.progress = 100
+                if (!success && tab.error.isBlank()) tab.error = "Page didn't load"
+                scope.launch {
+                    val raw = bridge.call("ping", timeoutMs = 2500)
+                    applyPing(tab, raw)
+                    if (forceDarkOn) bridge.call("forceDark", "on", timeoutMs = 2000)
+                    Log.i(TAG, "gecko: page stop success=$success url=${tab.url} title=${tab.title}")
+                }
+            }
+
+            override fun onSecurityChange(
+                session: GeckoSession,
+                securityInfo: GeckoSession.ProgressDelegate.SecurityInformation
+            ) {
+                tab.secure = securityInfo.isSecure
+            }
+        })
+        session.setContentBlockingDelegate(object : ContentBlocking.Delegate {
+            override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
+                blocked += 1
+            }
+        })
+        try {
+            session.getWebExtensionController().setMessageDelegate(ext, object : WebExtension.MessageDelegate {
+                override fun onConnect(port: WebExtension.Port) {
+                    bridge.attach(port)
+                    Log.i(TAG, "gecko: page bridge connected")
+                }
+            }, EXT_APP)
+            session.open(runtime)
+        } catch (e: Throwable) {
+            Log.i(TAG, "gecko: session failed ${e.javaClass.simpleName}: ${e.message}")
+            tab.error = "The browser engine failed to open this tab"
+            return false
+        }
+        tab.session = session
+        tab.bridge = bridge
+        tab.desktop = desktop
+        return true
+    }
+
+    private fun applyPing(tab: TabState, raw: String) {
+        if (raw == "null" || raw.isBlank()) return
+        try {
+            val o = JSONObject(raw)
+            if (!o.optBoolean("ok", false)) return
+            val url = o.optString("url", "")
+            val title = o.optString("title", "")
+            if (url.startsWith("http")) {
+                tab.url = url
+                tab.secure = url.startsWith("https://")
+                tab.isHome = false
+                if (title.isNotBlank()) tab.title = title
+                if (!tab.isPrivate) store.addHistory(url, title.ifBlank { titleForUrl(url) })
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    suspend fun loadInto(tab: TabState, url: String) {
+        if (!ensureEngine()) {
+            tab.error = "The browser engine didn't start on this phone"
+            return
+        }
+        if (!createSessionFor(tab)) return
+        tab.isHome = false
+        tab.url = url
+        tab.title = titleForUrl(url)
+        tab.error = ""
+        tab.loading = true
+        tab.progress = 5
+        tab.secure = url.startsWith("https://")
+        try {
+            tab.session?.loadUri(url)
+        } catch (e: Throwable) {
+            tab.error = "Couldn't open that link"
+        }
+    }
+
+    fun navigate(input: String) {
+        val t = input.trim()
+        if (t.isEmpty()) return
+        val tab = activeTab ?: return
+        val url = normalizeInput(t) ?: return
+        scope.launch { loadInto(tab, url) }
+    }
+
+    fun openUrlInActiveTab(url: String) {
+        val t = activeTab ?: newTab()
+        scope.launch { loadInto(t, url) }
+    }
+
+    fun newTab(url: String? = null, private: Boolean = false, activate: Boolean = true): TabState {
+        val t = TabState(UUID.randomUUID().toString(), private)
+        tabs.add(t)
+        if (activate) activeId = t.id
+        if (url != null) scope.launch { loadInto(t, url) }
+        return t
+    }
+
+    fun selectTab(tab: TabState) {
+        activeId = tab.id
+    }
+
+    fun closeTab(tab: TabState) {
+        val idx = tabs.indexOf(tab)
+        if (idx < 0) return
+        try {
+            tab.session?.close()
+        } catch (_: Throwable) {
+        }
+        tabs.removeAt(idx)
+        if (tabs.isEmpty()) {
+            val t = TabState(UUID.randomUUID().toString(), false)
+            tabs.add(t)
+            activeId = t.id
+        } else if (activeId == tab.id) {
+            val next = tabs.getOrNull(idx.coerceAtMost(tabs.size - 1))
+            if (next != null) activeId = next.id
+        }
+    }
+
+    fun goHome() {
+        val home = tabs.firstOrNull { it.isHome && it.session == null }
+        if (home != null) activeId = home.id else newTab()
+    }
+
+    fun goBack() {
+        val tab = activeTab ?: return
+        if (!tab.isHome) tab.session?.goBack()
+    }
+
+    fun goForward() {
+        val tab = activeTab ?: return
+        if (!tab.isHome) tab.session?.goForward()
+    }
+
+    fun reload() {
+        val tab = activeTab ?: return
+        if (!tab.isHome && tab.session != null) {
+            tab.error = ""
+            tab.loading = true
+            tab.session?.reload()
+        }
+    }
+
+    fun toggleDesktop() {
+        desktopDefault = !desktopDefault
+        store.setDesktop(desktopDefault)
+        val tab = activeTab
+        tab?.desktop = desktopDefault
+        val s = tab?.session
+        if (s != null) {
+            try {
+                s.settings.setUserAgentMode(
+                    if (desktopDefault) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+                )
+                s.settings.setViewportMode(
+                    if (desktopDefault) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+                )
+                s.reload()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    fun toggleForceDark() {
+        forceDarkOn = !forceDarkOn
+        store.setForceDark(forceDarkOn)
+        val tab = activeTab ?: return
+        if (tab.isHome || tab.session == null) return
+        scope.launch {
+            tab.bridge?.call("forceDark", if (forceDarkOn) "on" else "off", 3000)
+        }
+    }
+
+    fun setBlockAds(on: Boolean) {
+        blockAdsOn = on
+        store.setBlockAds(on)
+        tabs.forEach { t ->
+            try {
+                t.session?.settings?.setUseTrackingProtection(on)
+            } catch (_: Throwable) {
+            }
+            t.bridge?.let { b -> scope.launch { b.call("adsState", if (on) "on" else "off", 1500) } }
+        }
+        adsPort?.let { p ->
+            try {
+                val m = JSONObject()
+                m.put("op", "ads")
+                m.put("on", on)
+                p.postMessage(m)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    // ---- bookmarks / history ----
+    fun toggleBookmark(): Boolean {
+        val tab = activeTab ?: return false
+        if (tab.isHome || tab.url.isBlank()) {
+            tip("Open a page first")
+            return false
+        }
+        val added = store.toggleBookmark(tab.url, tab.title.ifBlank { titleForUrl(tab.url) })
+        tip(if (added) "Bookmarked" else "Bookmark removed")
+        return added
+    }
+
+    fun isBookmarked(): Boolean {
+        val tab = activeTab ?: return false
+        return !tab.isHome && tab.url.isNotBlank() && store.isBookmarked(tab.url)
+    }
+
+    fun removeBookmark(url: String) = store.removeBookmark(url)
+    fun clearHistory() = store.clearHistory()
+    fun clearFinishedDownloads() = store.clearFinishedDownloads()
+
+    // ---- downloads ----
+    private fun startDownload(tab: TabState, response: WebResponse) {
+        val url = response.uri
+        val disp = headerOf(response, "content-disposition")
+        val ctype = headerOf(response, "content-type") ?: ""
+        val mime = ctype.substringBefore(';').trim().ifBlank { mimeFromUrl(url) }
+        var name = parseDispositionName(disp) ?: nameFromUrl(url) ?: ("download_" + System.currentTimeMillis())
+        name = sanitizeFileName(name)
+        if (mime == "application/pdf" && !name.lowercase().endsWith(".pdf")) name += ".pdf"
+        if (mime.startsWith("image/") && !name.contains('.')) name += ".png"
+        val len = headerOf(response, "content-length")?.trim()?.toLongOrNull() ?: -1L
+        val entry = DownloadEntry(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            url = url,
+            mime = mime,
+            uriString = "",
+            path = "Downloads/Aurora/$name",
+            time = System.currentTimeMillis(),
+            totalBytes = len,
+            status = "downloading"
+        )
+        store.addDownload(entry)
+        val body = response.body
+        if (body == null) {
+            entry.status = "failed"
+            store.updateDownload(entry)
+            tip("Download failed: $name")
+            return
+        }
+        tip("Downloading $name")
+        scope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    Downloads.saveStream(app, name, mime, body) { done, total ->
+                        if (total > 0) entry.total = total
+                        entry.progress = if (entry.total > 0) (done.toFloat() / entry.total).coerceIn(0f, 1f) else 0f
+                    }
+                }
+                entry.uriString = saved.uriString
+                entry.path = saved.path
+                if (saved.size > 0) entry.total = saved.size
+                entry.progress = 1f
+                entry.status = "done"
+                store.updateDownload(entry)
+                tip("Saved to ${saved.path}")
+            } catch (e: Throwable) {
+                entry.status = "failed"
+                store.updateDownload(entry)
+                tip("Download failed: $name")
+                Log.i(TAG, "gecko: download failed ${e.message}")
+            }
+        }
+    }
+
+    fun openDownload(e: DownloadEntry) {
+        if (e.status == "downloading") {
+            tip("Still downloading")
+            return
+        }
+        if (e.status != "done" || e.uriString.isBlank()) {
+            tip("Saved at ${e.path}")
+            return
+        }
+        if (!Downloads.open(app, e.uriString, e.mime)) tip("Saved at ${e.path}")
+    }
+
+    // ---- page tools ----
+    suspend fun detectVideos(): DetectState {
+        val out = DetectState()
+        val tab = activeTab
+        if (tab == null || tab.isHome || tab.session == null) {
+            out.scanned = true
+            out.error = "Open a page first, then scan it"
+            return out
+        }
+        out.pageUrl = tab.url
+        out.pageTitle = tab.title
+        val raw = try {
+            tab.bridge?.call("detect", timeoutMs = 9000)
+        } catch (_: Throwable) {
+            null
+        } ?: "null"
+        out.scanned = true
+        if (raw == "null" || raw.isBlank()) {
+            out.error = "The page scanner didn't answer. Try again once the page loads."
+            return out
+        }
+        try {
+            val o = JSONObject(raw)
+            if (!o.optBoolean("ok", false)) {
+                out.error = o.optString("error", "Scan failed")
+                return out
+            }
+            val arr = o.optJSONArray("items") ?: JSONArray()
+            val list = ArrayList<VideoItem>()
+            for (i in 0 until arr.length()) {
+                val it = arr.optJSONObject(i) ?: continue
+                val u = it.optString("url", "")
+                if (u.isBlank()) continue
+                list.add(VideoItem(u, it.optString("kind", "video"), it.optString("title", ""), it.optString("meta", "")))
+            }
+            out.items = list
+            out.pageTitle = o.optString("pageTitle", tab.title)
+            out.pageUrl = o.optString("url", tab.url)
+            Log.i(TAG, "gecko: detect found ${list.size} on ${out.pageUrl}")
+        } catch (e: Exception) {
+            out.error = "Scan failed: ${e.message}"
+        }
+        return out
+    }
+
+    suspend fun readerMode(): ReaderArticle? {
+        val tab = activeTab ?: return null
+        if (tab.isHome || tab.session == null) return null
+        val raw = tab.bridge?.call("reader", timeoutMs = 7000) ?: return null
+        return try {
+            val o = JSONObject(raw)
+            if (!o.optBoolean("ok", false)) null
+            else ReaderArticle(
+                o.optString("title", tab.title),
+                o.optString("site", ""),
+                o.optString("byline", ""),
+                o.optString("text", "")
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun savePdf(): String {
+        val tab = activeTab ?: return "Open a page first"
+        if (tab.isHome || tab.session == null) return "Open a page first"
+        val stream = try {
+            tab.session?.saveAsPdf()?.let { awaitPdfStream(it) }
+        } catch (_: Throwable) {
+            null
+        } ?: return "Couldn't make the PDF"
+        val base = sanitizeFileName(tab.title.ifBlank { tab.url }).removeSuffix(".pdf").ifBlank { "page" }
+        val name = "$base.pdf"
+        return try {
+            val saved = withContext(Dispatchers.IO) {
+                Downloads.saveStream(app, name, "application/pdf", stream) { _, _ -> }
+            }
+            val e = DownloadEntry(
+                UUID.randomUUID().toString(), name, tab.url, "application/pdf",
+                saved.uriString, saved.path, System.currentTimeMillis(), saved.size, "done"
+            )
+            e.progress = 1f
+            store.addDownload(e)
+            "Saved PDF to ${saved.path}"
+        } catch (e: Throwable) {
+            "PDF failed: ${e.message}"
+        }
+    }
+
+    suspend fun screenshot(): String {
+        val tab = activeTab ?: return "Nothing to capture"
+        if (tab.isHome) return "Open a page first"
+        val gv = geckoView ?: return "Browser view not ready"
+        val bmp = try {
+            awaitBitmap(gv.capturePixels())
+        } catch (_: Throwable) {
+            null
+        } ?: return "Couldn't take the screenshot"
+        val stamp = android.text.format.DateFormat.format("yyyyMMdd-HHmmss", System.currentTimeMillis()).toString()
+        val name = "aurora-$stamp.png"
+        return try {
+            val saved = withContext(Dispatchers.IO) { Downloads.saveBitmap(app, name, bmp) }
+            val e = DownloadEntry(
+                UUID.randomUUID().toString(), name, tab.url, "image/png",
+                saved.uriString, saved.path, System.currentTimeMillis(), saved.size, "done"
+            )
+            e.progress = 1f
+            store.addDownload(e)
+            "Screenshot saved to ${saved.path}"
+        } catch (e: Throwable) {
+            "Screenshot failed: ${e.message}"
+        }
+    }
+
+    suspend fun find(query: String, forward: Boolean): FindInfo? {
+        val tab = activeTab ?: return null
+        if (tab.isHome) return null
+        val s = tab.session ?: return null
+        if (query.isEmpty()) {
+            try {
+                s.finder.clear()
+            } catch (_: Throwable) {
+            }
+            return FindInfo(0, 0)
+        }
+        return try {
+            val finder = s.finder
+            finder.setDisplayFlags(GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL or GeckoSession.FINDER_DISPLAY_DIM_PAGE)
+            val flags = if (forward) GeckoSession.FINDER_FIND_FORWARD else GeckoSession.FINDER_FIND_BACKWARDS
+            val res = awaitFinder(finder.find(query, flags)) ?: return null
+            FindInfo(res.current, res.total)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun clearFind() {
+        val s = activeTab?.session ?: return
+        try {
+            s.finder.clear()
+        } catch (_: Throwable) {
+        }
+    }
+
+    // ---- sharing ----
+    fun sharePage() {
+        val tab = activeTab ?: return
+        val text = ((if (tab.isHome) "" else tab.title) + "\n" + (if (tab.isHome) "" else tab.url)).trim()
+        if (text.isBlank()) {
+            tip("Open a page first")
+            return
+        }
+        try {
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            app.startActivity(Intent.createChooser(i, "Share page").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+            tip("Couldn't open share")
+        }
+    }
+
+    fun askPally() {
+        val tab = activeTab
+        val url = if (tab != null && !tab.isHome) tab.url else ""
+        val title = if (tab != null && !tab.isHome) tab.title else ""
+        val msg = if (url.isBlank()) "Hey Pally" else "Pally, look at this page: $title - $url"
+        try {
+            val enc = URLEncoder.encode(msg, "UTF-8")
+            app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PALLY_WA + enc)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+            try {
+                val i = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, msg)
+                }
+                app.startActivity(Intent.createChooser(i, "Ask Pally").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Throwable) {
+                tip("Couldn't open Pally")
+            }
+        }
+    }
+
+    fun sendToSonar(url: String) {
+        try {
+            val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("link", url))
+        } catch (_: Throwable) {
+        }
+        try {
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, url)
+                setPackage("com.ace.songgrab")
+            }
+            app.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            tip("Sent to Sonar")
+        } catch (_: Throwable) {
+            tip("Link copied - paste it in Sonar")
+        }
+    }
+}
+
+fun normalizeInput(raw: String): String? {
+    val t = raw.trim()
+    if (t.isEmpty()) return null
+    if (t.startsWith("http://") || t.startsWith("https://")) return t
+    if (t.startsWith("about:")) return t
+    val first = t.substringBefore('/')
+    if (!t.contains(" ") && (first.contains(".") || first.startsWith("localhost"))) return "https://$t"
+    return "https://duckduckgo.com/?q=" + URLEncoder.encode(t, "UTF-8")
+}
+
+fun titleForUrl(url: String): String {
+    return try {
+        val u = Uri.parse(url)
+        val host = u.host ?: return url.take(60)
+        host.removePrefix("www.")
+    } catch (_: Throwable) {
+        url.take(60)
+    }
+}
+
+fun shortcutUrl(name: String): String = when (name) {
+    "YouTube" -> "https://m.youtube.com"
+    "Scribd" -> "https://www.scribd.com"
+    "Bookworm" -> "https://standardebooks.org"
+    "Quran" -> "https://quran.com"
+    "WhatsApp" -> "https://wa.me/"
+    "Wikipedia" -> "https://www.wikipedia.org"
+    else -> "https://duckduckgo.com/?q=" + URLEncoder.encode(name, "UTF-8")
+}
+
+private fun headerOf(resp: WebResponse, name: String): String? {
+    for ((k, v) in resp.headers) {
+        if (k.equals(name, true)) return v
+    }
+    return null
+}
+
+private fun parseDispositionName(v: String?): String? {
+    if (v.isNullOrBlank()) return null
+    try {
+        val star = Regex("filename\\*=UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(v)
+        if (star != null) return URLDecoder.decode(star.groupValues[1].trim('"'), "UTF-8")
+        val plain = Regex("filename=\"?([^\";]+)\"?", RegexOption.IGNORE_CASE).find(v)
+        if (plain != null) return plain.groupValues[1].trim()
+    } catch (_: Throwable) {
+    }
+    return null
+}
+
+private fun nameFromUrl(url: String): String? {
+    return try {
+        val path = Uri.parse(url).path ?: return null
+        val last = path.substringAfterLast('/')
+        if (last.isBlank()) null else URLDecoder.decode(last, "UTF-8")
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+private fun mimeFromUrl(url: String): String {
+    return try {
+        val ext = Uri.parse(url).path?.substringAfterLast('.', "")?.lowercase() ?: ""
+        if (ext.isBlank()) "application/octet-stream"
+        else MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+    } catch (_: Throwable) {
+        "application/octet-stream"
+    }
+}
