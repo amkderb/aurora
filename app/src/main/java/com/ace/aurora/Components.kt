@@ -93,6 +93,9 @@ fun AddressBar(
     LaunchedEffect(dismissTick) {
         if (dismissTick > 0) dropKeyboard()
     }
+    LaunchedEffect(focused) {
+        if (focused) field = field.copy(selection = TextRange(0, field.text.length))
+    }
     fun submit() {
         val t = field.text.trim()
         if (t.isNotEmpty()) {
