@@ -1,0 +1,88 @@
+package com.ace.aurora
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.mozilla.geckoview.GeckoSession
+import java.util.Locale
+
+class TabState(val id: String, val isPrivate: Boolean) {
+    var session: GeckoSession? by mutableStateOf(null)
+    var bridge: PageBridge? = null
+    var url: String by mutableStateOf("")
+    var title: String by mutableStateOf("")
+    var isHome: Boolean by mutableStateOf(true)
+    var progress: Int by mutableStateOf(0)
+    var loading: Boolean by mutableStateOf(false)
+    var canBack: Boolean by mutableStateOf(false)
+    var canForward: Boolean by mutableStateOf(false)
+    var secure: Boolean by mutableStateOf(false)
+    var desktop: Boolean by mutableStateOf(false)
+    var error: String by mutableStateOf("")
+
+    val label: String
+        get() = when {
+            isHome -> if (isPrivate) "Private" else "Home"
+            title.isNotBlank() -> title
+            url.isNotBlank() -> url
+            else -> "New tab"
+        }
+}
+
+data class HistoryEntry(val url: String, val title: String, val time: Long)
+data class Bookmark(val url: String, val title: String, val time: Long)
+
+class DownloadEntry(
+    val id: String,
+    val name: String,
+    val url: String,
+    val mime: String,
+    uriString: String,
+    path: String,
+    val time: Long,
+    totalBytes: Long,
+    status: String
+) {
+    var uriString: String = uriString
+    var path: String = path
+    var total: Long = totalBytes
+    var status: String by mutableStateOf(status)
+    var progress: Float by mutableStateOf(if (status == "done") 1f else 0f)
+}
+
+data class VideoItem(val url: String, val kind: String, val title: String, val meta: String)
+
+class DetectState {
+    var loading: Boolean by mutableStateOf(false)
+    var scanned: Boolean by mutableStateOf(false)
+    var error: String by mutableStateOf("")
+    var items: List<VideoItem> by mutableStateOf(emptyList())
+    var pageTitle: String by mutableStateOf("")
+    var pageUrl: String by mutableStateOf("")
+}
+
+data class ReaderArticle(val title: String, val site: String, val byline: String, val text: String)
+data class FindInfo(val current: Int, val total: Int)
+
+class HomeStats(
+    val tabCount: Int,
+    val blocked: Int,
+    val blockAds: Boolean,
+    val privateTab: Boolean,
+    val lastTitle: String
+)
+
+fun fmtSize(b: Long): String {
+    if (b <= 0) return "size n/a"
+    if (b < 1024) return "$b B"
+    if (b < 1024 * 1024) return "${b / 1024} KB"
+    return String.format(Locale.US, "%.1f MB", b / 1048576.0)
+}
+
+fun fmtTime(ms: Long): String {
+    return try {
+        java.text.SimpleDateFormat("d MMM HH:mm", Locale.US).format(java.util.Date(ms))
+    } catch (_: Throwable) {
+        ""
+    }
+}
