@@ -1,0 +1,238 @@
+package com.ace.aurora
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.Calendar
+
+@Composable
+fun HomeScreen(stats: HomeStats, onContinue: () -> Unit, onShortcut: (String) -> Unit, onPill: (String) -> Unit) {
+    Box(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF070B12), Color(0xFF0A1322), Color(0xFF070B12))))
+    ) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
+        ) {
+            Spacer(Modifier.height(10.dp))
+            Masthead()
+            Spacer(Modifier.height(14.dp))
+            HeroCard(stats = stats, onContinue = onContinue)
+            Spacer(Modifier.height(14.dp))
+            ShortcutRow(onShortcut)
+            Spacer(Modifier.height(12.dp))
+            PillRow(onPill)
+            Spacer(Modifier.height(12.dp))
+            StatsStrip(stats)
+            Spacer(Modifier.height(12.dp))
+            FooterLine("AURORA 1.0 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+fun Masthead() {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "AURORA",
+            style = TextStyle(
+                brush = Brush.linearGradient(listOf(Color(0xFF3DDC84), Color(0xFF8BF3BC), Color(0xFF1FB6A6))),
+                fontFamily = A.Serif,
+                fontWeight = FontWeight.Black,
+                fontSize = 46.sp,
+                letterSpacing = 7.sp
+            )
+        )
+        Spacer(Modifier.height(2.dp))
+        Flourish(Modifier.width(200.dp).height(16.dp))
+    }
+}
+
+@Composable
+fun Flourish(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val p = Path()
+        p.moveTo(w * 0.04f, h * 0.50f)
+        p.cubicTo(w * 0.28f, h * 0.05f, w * 0.40f, h * 0.95f, w * 0.50f, h * 0.50f)
+        p.cubicTo(w * 0.60f, h * 0.05f, w * 0.72f, h * 0.95f, w * 0.96f, h * 0.50f)
+        drawPath(p, A.Gold, style = Stroke(width = h * 0.16f, cap = StrokeCap.Round))
+        drawCircle(A.Gold, radius = h * 0.30f, center = Offset(w * 0.50f, h * 0.50f))
+        drawCircle(A.Ink, radius = h * 0.12f, center = Offset(w * 0.50f, h * 0.50f))
+    }
+}
+
+@Composable
+fun HeroCard(stats: HomeStats, onContinue: () -> Unit) {
+    val t = rememberInfiniteTransition(label = "heroGlow")
+    val shift by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "shift"
+    )
+    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val greet = when {
+        hour < 12 -> "Good morning, Ahmed"
+        hour < 18 -> "Good afternoon, Ahmed"
+        else -> "Good evening, Ahmed"
+    }
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF0E1C2B), Color(0xFF0A1520), Color(0xFF0B1A17))))
+            .border(1.dp, Brush.linearGradient(listOf(A.Gold.copy(alpha = 0.60f), A.Emerald.copy(alpha = 0.45f), A.Line)), shape)
+    ) {
+        AuroraGlow(shift, Modifier.matchParentSize())
+        Column(Modifier.padding(18.dp)) {
+            Text(greet, color = A.Text, fontFamily = A.Serif, fontWeight = FontWeight.Bold, fontSize = 23.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (stats.privateTab) "Private tab \u00b7 nothing is saved"
+                else if (stats.lastTitle.isNotBlank()) "Pick up where you left off: ${stats.lastTitle.take(44)}"
+                else "Pick up where you left off, or jump to a shortcut",
+                color = A.Muted,
+                fontSize = 13.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(A.Emerald).clickable { onContinue() }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PlayIcon(A.EmeraldDeep, Modifier.size(13.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (stats.lastTitle.isNotBlank()) "Continue" else "Browse", color = A.EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun AuroraGlow(shift: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(brush = Brush.radialGradient(colors = listOf(A.Emerald.copy(alpha = 0.42f), Color.Transparent), center = Offset(w * (0.12f + 0.76f * shift), h * 0.18f), radius = w * 0.52f))
+        drawRect(brush = Brush.radialGradient(colors = listOf(A.Gold.copy(alpha = 0.26f), Color.Transparent), center = Offset(w * (0.90f - 0.66f * shift), h * 0.80f), radius = w * 0.46f))
+        drawRect(brush = Brush.radialGradient(colors = listOf(Color(0xFF35B6FF).copy(alpha = 0.22f), Color.Transparent), center = Offset(w * (0.50f + 0.25f * (shift - 0.5f)), h * 0.95f), radius = w * 0.50f))
+    }
+}
+
+@Composable
+fun ShortcutRow(onShortcut: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
+            .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 6.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Shortcut("YouTube", onClick = { onShortcut("YouTube") }) { YouTubeGlyph(A.Gold, Modifier.size(24.dp)) }
+        Shortcut("Scribd", onClick = { onShortcut("Scribd") }) { ScribdGlyph(A.Gold, Modifier.size(22.dp)) }
+        Shortcut("Bookworm", onClick = { onShortcut("Bookworm") }) { BookGlyph(A.Gold, Modifier.size(24.dp)) }
+        Shortcut("Quran", onClick = { onShortcut("Quran") }) { CrescentGlyph(A.Gold, Modifier.size(24.dp)) }
+    }
+}
+
+@Composable
+fun Shortcut(label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(16.dp)).clickable { onClick() }.padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier.size(58.dp).clip(CircleShape).background(Color(0xFF0B1320)).border(1.5.dp, A.Gold, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            icon()
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, color = A.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+fun PillRow(onPill: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Pill("WhatsApp", Modifier.weight(1f)) { onPill("WhatsApp") }
+        Pill("Wikipedia", Modifier.weight(1f)) { onPill("Wikipedia") }
+    }
+}
+
+@Composable
+fun Pill(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).background(A.Card2)
+            .border(1.dp, A.Line, RoundedCornerShape(21.dp)).clickable { onClick() }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(A.Emerald))
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = A.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun StatsStrip(stats: HomeStats) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(A.Card2)
+            .border(1.dp, A.Line, RoundedCornerShape(20.dp)).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Stat(stats.tabCount.toString(), "TABS", Modifier.weight(1f))
+        Stat(stats.blocked.toString(), "BLOCKED", Modifier.weight(1f))
+        Stat(if (stats.blockAds) "ON" else "OFF", "SHIELD", Modifier.weight(1f))
+    }
+}
+
+@Composable
+fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = A.Emerald, fontFamily = A.Serif, fontWeight = FontWeight.Black, fontSize = 20.sp)
+        Text(label, color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+    }
+}
