@@ -15,6 +15,12 @@ adb shell settings put global hide_error_dialogs 1 || true
 ADB_TIMEOUT=300 adb install -r "$APK" > "$OUT/install.txt" 2>&1 || { cat "$OUT/install.txt"; exit 1; }
 adb logcat -c || true
 
+# Use 3-button nav for the whole run so edge swipes reach the page.
+# Switching it mid-run restarts the activity and drops page history.
+adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
+adb shell cmd overlay disable com.android.internal.systemui.navbar.gestural || true
+sleep 2
+
 SIZE=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1)
 W=${SIZE%x*}
 H=${SIZE#*x}
@@ -314,7 +320,7 @@ sleep 1
 # 4) Video page, typed straight into the address bar (replaces the old URL)
 tap_text "Address bar" contains || tap_xy $((W * 35 / 100)) 150
 sleep 1
-adb shell input text "cdn.jsdelivr.net/gh/amkderb/aurora-demo@main/test/video.html" || true
+adb shell input text "amkderb.github.io/aurora-demo/test/video.html" || true
 sleep 1
 adb shell input keyevent 66 || true
 sleep 16
@@ -352,17 +358,15 @@ sleep 1
 tap_nav 5
 sleep 2
 dump_ui 06a-more-desktop
-check "site desktop row" "Desktop on cdn.jsdelivr.net" "$OUT/06a-more-desktop.xml"
-tap_text "Desktop on cdn.jsdelivr.net" contains || true
+check "site desktop row" "Desktop on amkderb.github.io" "$OUT/06a-more-desktop.xml"
+tap_text "Desktop on amkderb.github.io" contains || true
 sleep 5
-tap_nav 5
-sleep 2
 dump_ui 06a-more-desktop-on
 check "site desktop on" "Desktop layout here" "$OUT/06a-more-desktop-on.xml"
-tap_text "Desktop on cdn.jsdelivr.net" contains || true
-sleep 10
+tap_text "Desktop on amkderb.github.io" contains || true
+sleep 8
 adb shell input keyevent 4 || true
-sleep 1
+sleep 2
 
 # 5b) Long-press a link opens the link menu
 dump_ui 06b-before-longpress
@@ -391,9 +395,6 @@ dump_ui 06d-forward
 check "forward returns to video page" "Aurora Video Test" "$OUT/06d-forward.xml"
 
 # 5d) Swipe from the left edge goes back; the forward button returns
-adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
-adb shell cmd overlay disable com.android.internal.systemui.navbar.gestural || true
-sleep 2
 adb shell input swipe 20 1100 760 1100 300 || true
 sleep 10
 kb_off
