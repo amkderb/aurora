@@ -43,6 +43,8 @@ fun SettingsSheet(
     hasBackup: Boolean,
     lastImport: String,
     importBusy: Boolean,
+    isDefaultBrowser: Boolean,
+    onSetDefaultBrowser: () -> Unit,
     onEngine: (String) -> Unit,
     onExport: () -> Unit,
     onRestore: () -> Unit,
@@ -85,6 +87,41 @@ fun SettingsSheet(
                 EngineChip(label, selected = engine == id, modifier = Modifier.weight(1f)) { onEngine(id) }
             }
             Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("DEFAULT BROWSER", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GlobeIcon(if (isDefaultBrowser) A.Emerald else A.Gold, Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (isDefaultBrowser) "Aurora is your default browser" else "Aurora isn't your default browser",
+                    color = if (isDefaultBrowser) A.Emerald else A.Text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text("Open links from other apps straight in Aurora", color = A.Muted, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(if (isDefaultBrowser) A.Card else A.Emerald)
+                .border(1.dp, if (isDefaultBrowser) A.Line else A.Emerald, RoundedCornerShape(16.dp))
+                .clickable { onSetDefaultBrowser() }.padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                if (isDefaultBrowser) "Default browser settings" else "Make Aurora default browser",
+                color = if (isDefaultBrowser) A.Text else A.EmeraldDeep,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
         }
         Spacer(Modifier.height(18.dp))
         Text("BACKUP", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
@@ -163,7 +200,7 @@ fun SettingsSheet(
             Text("Clear history ($historyCount pages)", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
         Spacer(Modifier.height(12.dp))
-        FooterLine("Aurora 1.2 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 1.3 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

@@ -185,6 +185,8 @@ check "ad block toggle" "Block ads + trackers" "$OUT/03-more.xml"
 check "more detect tile" "Detect videos" "$OUT/03-more.xml"
 check "more site ads row" "Ads on example.com" "$OUT/03-more.xml"
 check "more import chrome row" "Import from Chrome" "$OUT/03-more.xml"
+check "more default browser row" "Default browser" "$OUT/03-more.xml"
+check "more default browser status" "Aurora isn't your default browser" "$OUT/03-more.xml"
 tap_text "Settings" exact || true
 sleep 2
 shot 03b-settings 1
@@ -195,6 +197,19 @@ check "settings restore backup" "Restore backup" "$OUT/03b-settings.xml"
 check "settings import chrome" "Import from Chrome" "$OUT/03b-settings.xml"
 check "settings import bookmarks file" "Bookmarks.html" "$OUT/03b-settings.xml"
 check "settings import history file" "History.json" "$OUT/03b-settings.xml"
+check "settings default browser section" "DEFAULT BROWSER" "$OUT/03b-settings.xml"
+check "settings default browser status off" "Aurora isn't your default browser" "$OUT/03b-settings.xml"
+check "settings default browser button" "Make Aurora default browser" "$OUT/03b-settings.xml"
+tap_text "Make Aurora default browser" exact || true
+sleep 3
+shot 03d-default-dialog 1
+dump_ui 03d-default-dialog
+adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -E 'topResumedActivity|mResumedActivity' | head -1 > "$OUT/03d-top.txt" || true
+if grep -q "com.ace.aurora" "$OUT/03d-top.txt"; then echo "default role dialog opened: NO" >> "$OUT/checks.txt"; else echo "default role dialog opened: YES" >> "$OUT/checks.txt"; fi
+adb shell input keyevent 4 || true
+sleep 2
+dump_ui 03e-settings-back
+check "settings back after role dialog" "Aurora isn't your default browser" "$OUT/03e-settings-back.xml"
 tap_text "Import from Chrome" exact || true
 sleep 3
 shot 03c-import-root 1
@@ -267,6 +282,15 @@ sleep 2
 shot 11-home-again 1
 dump_ui 11-home-again
 check "home button returns home" "AURORA" "$OUT/11-home-again.xml"
+
+# 9) Opening a link from outside (ACTION_VIEW) lands on the page
+launch -a android.intent.action.VIEW -d "https://example.com/" | true
+sleep 12
+kb_off
+shot 12-view-intent 1
+dump_ui 12-view-intent
+check "view intent opens link" "Example Domain" "$OUT/12-view-intent.xml"
+check "view intent url shown" "example.com" "$OUT/12-view-intent.xml"
 
 # Logs
 adb logcat -d | grep -i "AuroraGecko" > "$OUT/aurora.txt" || true

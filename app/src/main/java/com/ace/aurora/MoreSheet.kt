@@ -39,6 +39,8 @@ fun MoreSheet(
     bookmarked: Boolean,
     siteHost: String,
     siteBlocked: Boolean,
+    isDefaultBrowser: Boolean,
+    onSetDefaultBrowser: () -> Unit,
     onToggleAds: () -> Unit,
     onToggleSiteAds: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -144,6 +146,25 @@ fun MoreSheet(
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
                 .border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                .clickable { onSetDefaultBrowser() }.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GlobeIcon(if (isDefaultBrowser) A.Emerald else A.Gold, Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Default browser", color = A.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (isDefaultBrowser) "Aurora is your default browser" else "Aurora isn't your default browser",
+                    color = A.Muted,
+                    fontSize = 11.sp
+                )
+            }
+            Text("\u203A", color = A.Muted, fontSize = 18.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp))
                 .clickable { onOpenSettings() }.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -156,7 +177,7 @@ fun MoreSheet(
             Text("\u203A", color = A.Muted, fontSize = 18.sp)
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 1.2 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 1.3 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

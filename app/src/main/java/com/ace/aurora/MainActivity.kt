@@ -1,7 +1,9 @@
 package com.ace.aurora
 
 import androidx.activity.compose.BackHandler
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -57,19 +59,70 @@ import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoView
 
 class MainActivity : ComponentActivity() {
+    private val pendingUrl = mutableStateOf<String?>(null)
+    private val defaultBrowser = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingUrl.value = viewUrl(intent)
+        defaultBrowser.value = DefaultBrowser.isDefault(this)
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                AuroraApp()
+                AuroraApp(
+                    pendingUrl = pendingUrl.value,
+                    onUrlHandled = { pendingUrl.value = null },
+                    isDefaultBrowser = defaultBrowser.value,
+                    onSetDefaultBrowser = { requestDefaultBrowser() }
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val u = viewUrl(intent)
+        if (u != null) pendingUrl.value = u
+    }
+
+    override fun onResume() {
+        super.onResume()
+        defaultBrowser.value = DefaultBrowser.isDefault(this)
+    }
+
+    private fun viewUrl(intent: Intent?): String? {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            val data = intent.dataString
+            if (!data.isNullOrBlank() && (data.startsWith("http://") || data.startsWith("https://"))) return data
+        }
+        return null
+    }
+
+    private fun requestDefaultBrowser() {
+        val i = DefaultBrowser.requestIntent(this)
+        if (i != null) {
+            try {
+                startActivity(i)
+                return
+            } catch (_: Throwable) {
+            }
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        } catch (_: Throwable) {
+            Toast.makeText(this, "Open Settings > Apps > Default apps to make Aurora your default browser", Toast.LENGTH_LONG).show()
         }
     }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun AuroraApp() {
+fun AuroraApp(
+    pendingUrl: String? = null,
+    onUrlHandled: () -> Unit = {},
+    isDefaultBrowser: Boolean = false,
+    onSetDefaultBrowser: () -> Unit = {}
+) {
     val ctx = LocalContext.current
     val browser = remember { AuroraBrowser(ctx.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -126,6 +179,14 @@ fun AuroraApp() {
 
     LaunchedEffect(Unit) {
         browser.ensureEngine()
+    }
+
+    LaunchedEffect(pendingUrl) {
+        val u = pendingUrl
+        if (!u.isNullOrBlank()) {
+            browser.openExternalUrl(u)
+            onUrlHandled()
+        }
     }
 
     val active = browser.activeTab
@@ -326,6 +387,8 @@ fun AuroraApp() {
                 bookmarked = browser.isBookmarked(),
                 siteHost = if (active != null && !active.isHome) browser.hostOf(active.url) else "",
                 siteBlocked = if (active != null && !active.isHome) browser.siteAdsBlocked(browser.hostOf(active.url)) else false,
+                isDefaultBrowser = isDefaultBrowser,
+                onSetDefaultBrowser = { sheet = ""; onSetDefaultBrowser() },
                 onToggleAds = { browser.setBlockAds(!browser.blockAdsOn) },
                 onToggleSiteAds = {
                     if (active != null && !active.isHome) browser.toggleSiteAds(browser.hostOf(active.url))
@@ -463,6 +526,8 @@ fun AuroraApp() {
                 hasBackup = browser.hasBackup(),
                 lastImport = importMsg,
                 importBusy = importBusy,
+                isDefaultBrowser = isDefaultBrowser,
+                onSetDefaultBrowser = { onSetDefaultBrowser() },
                 onEngine = { id -> browser.setSearchEngine(id) },
                 onExport = { scope.launch { tip(browser.exportBackup()) } },
                 onRestore = { tip(browser.restoreBackup()) },

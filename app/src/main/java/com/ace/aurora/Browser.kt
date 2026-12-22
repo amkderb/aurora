@@ -533,6 +533,11 @@ class AuroraBrowser(private val app: Context) {
         scope.launch { loadInto(t, url) }
     }
 
+    fun openExternalUrl(url: String) {
+        val cur = activeTab
+        if (cur == null || cur.isHome) openUrlInActiveTab(url) else newTab(url)
+    }
+
     fun newTab(url: String? = null, private: Boolean = false, activate: Boolean = true): TabState {
         val t = TabState(UUID.randomUUID().toString(), private)
         tabs.add(t)

@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 1.2 (versionCode 4)
+- Package: `com.ace.aurora`, version 1.3 (versionCode 5)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -45,3 +45,9 @@ Never set up for Google Play. Not built yet: profiles, sync.
 - Without root: pick a `bookmarks.html` export from Chrome (Netscape bookmark HTML, ADD_DATE parsed) or a Google Takeout `History.json` (`Browser History` array with `time_usec`) from Downloads through the Android file picker
 - Shows how many bookmarks and history pages were imported (and how many were already in Aurora) in the sheet and as a toast
 - History keeps up to 1000 pages now
+
+## What is new in 1.3
+
+- Default browser: Aurora registers for http/https links (ACTION_VIEW + DEFAULT + BROWSABLE), so Android can route links tapped in other apps to it; the link opens in a tab (the home tab is reused, otherwise a new tab)
+- Settings > Default browser and More > Default browser: shows "Aurora is your default browser" or "Aurora isn't your default browser" with a button that opens the system default browser screen (RoleManager ROLE_BROWSER request on Android 10+, default apps settings on older Android)
+- Permission cleanup: GeckoView's manifest pulls camera, microphone, location, contacts and vibrate into the merge; Aurora strips them with tools:node="remove" (permissions and hardware features) so the merged manifest holds only INTERNET, ACCESS_NETWORK_STATE, WRITE_EXTERNAL_STORAGE (API 28 and below) and the engine's normal permissions (WAKE_LOCK, MODIFY_AUDIO_SETTINGS, HIGH_SAMPLING_RATE_SENSORS)
