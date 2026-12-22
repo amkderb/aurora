@@ -1,0 +1,29 @@
+name: Apply Aurora 1.5
+on:
+  push:
+    paths:
+      - '.github/workflows/apply15.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply the 1.5 files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/up
+          gh release download latest --pattern aur15-upload.tar.gz --dir /tmp/up --clobber
+          tar xzf /tmp/up/aur15-upload.tar.gz -C /tmp/up
+          cp -a /tmp/up/aurora-main/. .
+          rm -f .github/workflows/apply15.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Aurora 1.5: session restore, sheet search, per-site desktop, download notifications, edge swipe back/forward, editable home shortcuts, link menu Bookworm/Sonar actions, tab grid, private tab lock [skip ci]"
+          git push origin HEAD:main
