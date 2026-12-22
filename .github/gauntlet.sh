@@ -632,13 +632,22 @@ sleep 2
 dump_ui 08b-suggest
 check "address search suggestion" "Search DuckDuckGo for" "$OUT/08b-suggest.xml"
 check "address suggestion hint" "Or enter a link" "$OUT/08b-suggest.xml"
-kb_off
-sleep 1
+# 2.0: the suggestion check just typed into the focused address bar, so the soft keyboard is up.
+# One BACK closes the keyboard (the emulator does not reliably report mInputShown), then the nav taps land.
+adb shell input keyevent 4 || true
+sleep 2
 
 # 7) Back to the tabs list: two open, then switch to the video tab
 tap_nav 3
 sleep 2
 dump_ui 09-tabs-two
+if ! grep -q "Search tabs" "$OUT/09-tabs-two.xml"; then
+  adb shell input keyevent 4 || true
+  sleep 2
+  tap_nav 3
+  sleep 2
+  dump_ui 09-tabs-two
+fi
 check "tab count 2" "2 open" "$OUT/09-tabs-two.xml"
 check "tabs grid layout" "grid" "$OUT/09-tabs-two.xml"
 check "tabs search field" "Search tabs" "$OUT/09-tabs-two.xml"

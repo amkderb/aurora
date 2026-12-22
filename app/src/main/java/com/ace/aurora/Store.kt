@@ -1,7 +1,10 @@
 package com.ace.aurora
 
 import android.content.Context
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -24,11 +27,11 @@ class AuroraStore(private val ctx: Context) {
         private set
     var desktop: Boolean = prefs.getBoolean("desktop", false)
         private set
-    var searchEngine: String = prefs.getString("search_engine", "duckduckgo") ?: "duckduckgo"
+    var searchEngine: String by mutableStateOf(prefs.getString("search_engine", "duckduckgo") ?: "duckduckgo")
         private set
-    var privateLock: Boolean = prefs.getBoolean("private_lock", false)
+    var privateLock: Boolean by mutableStateOf(prefs.getBoolean("private_lock", false))
         private set
-    var httpsOnly: Boolean = prefs.getBoolean("https_only", false)
+    var httpsOnly: Boolean by mutableStateOf(prefs.getBoolean("https_only", false))
         private set
     val allowedSites = mutableStateListOf<String>()
     val desktopSites = mutableStateListOf<String>()
