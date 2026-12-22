@@ -91,6 +91,10 @@ fun AuroraApp() {
     var findOpen by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
     var findInfo by remember { mutableStateOf<FindInfo?>(null) }
+    fun tip(msg: String) {
+        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    }
+
     var importMsg by remember { mutableStateOf(browser.store.lastImport()) }
     var importBusy by remember { mutableStateOf(false) }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -103,10 +107,6 @@ fun AuroraApp() {
                 tip(msg)
             }
         }
-    }
-
-    fun tip(msg: String) {
-        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
     }
 
     BackHandler(enabled = sheet.isNotBlank() || detect != null || findOpen || reader != null) {
