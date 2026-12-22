@@ -45,7 +45,8 @@ val SEARCH_ENGINES = listOf(
     "google" to "Google",
     "bing" to "Bing",
     "brave" to "Brave",
-    "startpage" to "Startpage"
+    "startpage" to "Startpage",
+    "ecosia" to "Ecosia"
 )
 
 @Composable
@@ -113,7 +114,7 @@ fun SettingsSheet(
             SEARCH_ENGINES.drop(3).forEach { (id, label) ->
                 EngineChip(label, selected = engine == id, modifier = Modifier.weight(1f)) { onEngine(id) }
             }
-            Spacer(Modifier.weight(1f))
+            if (SEARCH_ENGINES.size < 6) Spacer(Modifier.weight(1f))
         }
         Spacer(Modifier.height(18.dp))
         Text("DEFAULT BROWSER", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
@@ -298,7 +299,7 @@ fun SettingsSheet(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "With root, Aurora reads Chrome's own bookmarks and history straight from the phone. Without root, export bookmarks.html from Chrome or History.json from Google Takeout and pick the file.",
+            "With root, Aurora reads Chrome's own bookmarks and history straight from the phone. Without root, export bookmarks.html from Chrome or History.json from Google Takeout and pick the file. An Aurora history.html export works with the History.json button too.",
             color = A.Muted,
             fontSize = 11.sp
         )
@@ -423,7 +424,7 @@ fun SettingsSheet(
             }
         }
         Spacer(Modifier.height(12.dp))
-        FooterLine("Aurora 2.3 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 2.4 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

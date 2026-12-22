@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 2.3 (versionCode 15)
+- Package: `com.ace.aurora`, version 2.4 (versionCode 16)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,14 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 2.4
+
+- Import history.html: the History.json import picker now also reads an Aurora `history.html` export (a Netscape history file) and puts its pages back into History instead of treating them as bookmarks
+- Ecosia search engine: Settings > Search engine has Ecosia as a sixth built-in engine
+- Tabs: Close duplicate tabs in the Tabs sheet closes every tab whose link is already open in an earlier tab, and puts them in Reopen closed tab
+- Reader: Save to list / Saved to list in Reader mode adds the article to your Reading list, or takes it out again
+- Settings shows the Aurora version in its ABOUT section
 
 ## What is new in 2.3
 

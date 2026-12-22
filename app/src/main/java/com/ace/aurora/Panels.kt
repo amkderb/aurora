@@ -96,6 +96,7 @@ fun TabsSheet(
     onCloseAll: () -> Unit,
     onCloseOthers: () -> Unit = {},
     onClosePrivate: () -> Unit = {},
+    onCloseDuplicates: () -> Unit = {},
     onMove: (TabState, Int) -> Unit = { _, _ -> },
     onDuplicate: () -> Unit = {},
     onClose: () -> Unit
@@ -181,6 +182,14 @@ fun TabsSheet(
                 ) {
                     Text("Close all tabs", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onCloseDuplicates() }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Close duplicate tabs", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
         if (tabs.any { it.isPrivate }) {
@@ -977,7 +986,7 @@ fun ShortcutsSheet(
 }
 
 @Composable
-fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
+fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit, inReadingList: Boolean = false, onToggleReadLater: () -> Unit = {}) {
     val ctx = LocalContext.current
     var speaking by remember { mutableStateOf(false) }
     var ttsReady by remember { mutableStateOf(false) }
@@ -1159,6 +1168,15 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 Text("Share text", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(chip).border(1.dp, line, RoundedCornerShape(12.dp))
+                    .semantics { contentDescription = "Save article to reading list" }
+                    .clickable { onToggleReadLater() }.padding(horizontal = 10.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (inReadingList) "Saved to list \u2713" else "Save to list", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
         Column(

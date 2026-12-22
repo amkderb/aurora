@@ -247,6 +247,32 @@ object ChromeImport {
         return out
     }
 
+    // ---- history.html (Netscape history export, e.g. Aurora's own export) ----
+
+    fun parseHistoryHtml(html: String): List<HistoryEntry> {
+        val out = ArrayList<HistoryEntry>()
+        val re = Regex(
+            "<a\\s+[^>]*href\\s*=\\s*\"([^\"]+)\"[^>]*>(.*?)</a>",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
+        val dateRe = Regex("add_date\\s*=\\s*\"(\\d+)\"", RegexOption.IGNORE_CASE)
+        for (m in re.findAll(html)) {
+            val url = m.groupValues[1].trim()
+            if (!isWebUrl(url)) continue
+            val rawTitle = m.groupValues[2]
+            val title = try {
+                Html.fromHtml(rawTitle, Html.FROM_HTML_MODE_LEGACY).toString().trim()
+            } catch (_: Throwable) {
+                rawTitle.replace(Regex("<[^>]+>"), "").trim()
+            }
+            val tag = m.value.substringBefore(">")
+            val sec = dateRe.find(tag)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            val time = if (sec > 0) sec * 1000L else System.currentTimeMillis()
+            out.add(HistoryEntry(url, title.ifBlank { url }.take(140), safeTime(time)))
+        }
+        return out
+    }
+
     // ---- Google Takeout History.json ----
 
     fun parseTakeoutHistoryJson(text: String): List<HistoryEntry> {

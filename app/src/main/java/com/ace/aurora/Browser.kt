@@ -744,6 +744,42 @@ class AuroraBrowser(private val app: Context) {
         tip("Private tabs closed")
     }
 
+    fun closeDuplicateTabs() {
+        val seen = HashSet<String>()
+        var closed = 0
+        ArrayList(tabs).forEach { t ->
+            if (t.isHome || t.url.isBlank()) return@forEach
+            val key = t.url.trim().trimEnd('/').lowercase()
+            if (!seen.add(key)) {
+                if (!t.isPrivate && t.url.startsWith("http")) {
+                    closedTabs.add(0, ClosedTab(t.url, t.title.ifBlank { titleForUrl(t.url) }))
+                    while (closedTabs.size > 10) closedTabs.removeAt(closedTabs.size - 1)
+                }
+                try {
+                    t.session?.close()
+                } catch (_: Throwable) {
+                }
+                val idx = tabs.indexOf(t)
+                tabs.removeAt(idx)
+                if (tabs.isEmpty()) {
+                    val nt = TabState(UUID.randomUUID().toString(), false)
+                    tabs.add(nt)
+                    activeId = nt.id
+                } else if (activeId == t.id) {
+                    val next = tabs.getOrNull(idx.coerceAtMost(tabs.size - 1))
+                    if (next != null) activeId = next.id
+                }
+                closed++
+            }
+        }
+        if (closed > 0) {
+            persistSession()
+            tip("Closed $closed duplicate" + (if (closed == 1) " tab" else " tabs"))
+        } else {
+            tip("No duplicate tabs")
+        }
+    }
+
     fun reopenClosedTab() {
         val c = closedTabs.firstOrNull() ?: return
         closedTabs.removeAt(0)
@@ -1238,11 +1274,18 @@ class AuroraBrowser(private val app: Context) {
                 source = "Chrome bookmarks"
             }
         } else {
-            bookmarks = ChromeImport.parseBookmarksHtml(t)
-            source = "bookmarks.html"
+            val looksHistory = t.contains("<TITLE>History</TITLE>", ignoreCase = true) ||
+                t.contains("<H1>History</H1>", ignoreCase = true)
+            if (looksHistory) {
+                history = ChromeImport.parseHistoryHtml(t)
+                source = "history.html"
+            } else {
+                bookmarks = ChromeImport.parseBookmarksHtml(t)
+                source = "bookmarks.html"
+            }
         }
         if (bookmarks.isEmpty() && history.isEmpty()) {
-            return if (source == "History.json") "No history found in that file"
+            return if (source == "History.json" || source == "history.html") "No history found in that file"
             else if (source == "Chrome bookmarks") "No bookmarks found in that file"
             else "No bookmarks found in that file (is it a bookmarks.html export?)"
         }
@@ -1827,6 +1870,7 @@ fun searchUrlFor(engine: String, query: String): String {
         "bing" -> "https://www.bing.com/search?q=$enc"
         "brave" -> "https://search.brave.com/search?q=$enc"
         "startpage" -> "https://www.startpage.com/sp/search?query=$enc"
+        "ecosia" -> "https://www.ecosia.org/search?q=$enc"
         else -> "https://duckduckgo.com/?q=$enc"
     }
 }

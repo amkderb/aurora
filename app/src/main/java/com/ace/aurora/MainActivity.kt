@@ -735,6 +735,7 @@ fun AuroraApp(
                     browser.closePrivateTabs()
                     sheet = ""
                 },
+                onCloseDuplicates = { browser.closeDuplicateTabs() },
                 onMove = { t, d -> browser.moveTab(t, d) },
                 onDuplicate = {
                     sheet = ""
@@ -929,7 +930,18 @@ fun AuroraApp(
 
         val article = reader
         if (article != null) {
-            ReaderOverlay(article = article, onClose = { reader = null })
+            ReaderOverlay(
+                article = article,
+                onClose = { reader = null },
+                inReadingList = run {
+                    val t = browser.activeTab
+                    t != null && !t.isHome && t.url.isNotBlank() && browser.store.isInReadingList(t.url)
+                },
+                onToggleReadLater = {
+                    val t = browser.activeTab
+                    if (t != null && !t.isHome && t.url.isNotBlank()) browser.toggleReadingList()
+                }
+            )
         }
     }
 }

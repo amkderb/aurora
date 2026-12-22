@@ -245,7 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 2.3" "AURORA 2.3" "$OUT/01-home.xml"
+check "home version 2.4" "AURORA 2.4" "$OUT/01-home.xml"
 check "home private button" "Private" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
@@ -304,7 +304,8 @@ tap_text "Export history.html" exact || true
 sleep 2
 adb shell ls /sdcard/Download/Aurora 2>/dev/null | tr -d '\r' > "$OUT/export_ls2.txt" || true
 if grep -qi "history.html" "$OUT/export_ls2.txt"; then echo "history export file: YES" >> "$OUT/checks.txt"; else echo "history export file: NO" >> "$OUT/checks.txt"; fi
-check "settings about version" "Aurora 2.3" "$OUT/03b-settings.xml"
+check "settings about version" "Aurora 2.4" "$OUT/03f-settings-custom.xml"
+check "settings ecosia chip" "Ecosia" "$OUT/03b-settings.xml"
 check "settings https only row" "HTTPS-only" "$OUT/03b-settings.xml"
 tap_text "HTTPS-only" exact || true
 sleep 2
@@ -346,6 +347,7 @@ check "settings add search engine button" "Add search engine" "$OUT/03f-settings
 check "settings import chrome" "Import from Chrome" "$OUT/03f-settings-custom.xml"
 check "settings import bookmarks file" "Bookmarks.html" "$OUT/03f-settings-custom.xml"
 check "settings import history file" "History.json" "$OUT/03f-settings-custom.xml"
+check "settings import history html note" "An Aurora history.html export" "$OUT/03f-settings-custom.xml"
 check "settings clear cookies button" "Clear cookies and site data" "$OUT/03f-settings-custom.xml"
 check "settings clear cache button" "Clear cache" "$OUT/03f-settings-custom.xml"
 tap_text "Clear cache" exact || true
@@ -682,6 +684,7 @@ check "tab count 2" "2 open" "$OUT/09-tabs-two.xml"
 check "tabs grid layout" "grid" "$OUT/09-tabs-two.xml"
 check "tabs search field" "Search tabs" "$OUT/09-tabs-two.xml"
 check "tabs close others button" "Close other tabs" "$OUT/09-tabs-two.xml"
+check "tabs close duplicates button" "Close duplicate tabs" "$OUT/09-tabs-two.xml"
 check "tabs move left button" "Move tab left" "$OUT/09-tabs-two.xml"
 check "tabs move right button" "Move tab right" "$OUT/09-tabs-two.xml"
 tap_text "Search tabs" contains || true
