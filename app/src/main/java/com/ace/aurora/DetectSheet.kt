@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun DetectSheet(state: DetectState, onClose: () -> Unit, onRefresh: () -> Unit, onSend: (VideoItem) -> Unit) {
+fun DetectSheet(state: DetectState, onClose: () -> Unit, onRefresh: () -> Unit, onSend: (VideoItem) -> Unit, onOpen: (VideoItem) -> Unit) {
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Color(0xFF0C1420)).border(1.dp, A.Line, shape)
@@ -95,7 +95,7 @@ fun DetectSheet(state: DetectState, onClose: () -> Unit, onRefresh: () -> Unit, 
             }
             else -> {
                 state.items.take(12).forEachIndexed { i, item ->
-                    VideoFoundRow(i + 1, item, onClick = { onSend(item) })
+                    VideoFoundRow(i + 1, item, onOpen = { onOpen(item) }, onClick = { onSend(item) })
                     Spacer(Modifier.height(8.dp))
                 }
                 Spacer(Modifier.height(4.dp))
@@ -139,7 +139,7 @@ fun DetectSheet(state: DetectState, onClose: () -> Unit, onRefresh: () -> Unit, 
 }
 
 @Composable
-fun VideoFoundRow(index: Int, item: VideoItem, onClick: () -> Unit) {
+fun VideoFoundRow(index: Int, item: VideoItem, onOpen: () -> Unit, onClick: () -> Unit) {
     val kindLabel = when (item.kind) {
         "audio" -> "AUDIO"
         "stream" -> "STREAM"
@@ -174,6 +174,16 @@ fun VideoFoundRow(index: Int, item: VideoItem, onClick: () -> Unit) {
             Text(item.url, color = A.Muted.copy(alpha = 0.7f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
-        Text("Sonar \u203a", color = A.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Column(horizontalAlignment = Alignment.End) {
+            Box(
+                Modifier.clip(RoundedCornerShape(10.dp)).background(A.Card2)
+                    .border(1.dp, A.Line, RoundedCornerShape(10.dp)).clickable { onOpen() }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text("Open", color = A.Emerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("Sonar \u203a", color = A.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }

@@ -4,6 +4,8 @@
   try { port = browser.runtime.connectNative("aurora"); } catch (e) { return; }
   if (!port) return;
   var adsOn = true;
+  var siteOn = true;
+  var hiddenAds = [];
 
   function respond(id, value) {
     try { port.postMessage({ id: id, result: JSON.stringify(value) }); } catch (e) {}
@@ -223,18 +225,26 @@
   }
 
   function cosmeticAds(on) {
-    if (!on) return;
+    if (!on) {
+      for (var k = 0; k < hiddenAds.length; k++) { try { hiddenAds[k].style.display = ""; } catch (e) {} }
+      hiddenAds = [];
+      return;
+    }
     try {
       var sel = 'ins.adsbygoogle, iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[src*="adservice"], [id^="google_ads"], [id*="ad-banner"], [class*="ad-banner"], [data-ad-slot]';
       var els = document.querySelectorAll(sel);
-      for (var i = 0; i < els.length; i++) { try { els[i].style.display = "none"; } catch (e) {} }
+      for (var i = 0; i < els.length; i++) {
+        try {
+          if (els[i].style.display !== "none") { els[i].style.display = "none"; hiddenAds.push(els[i]); }
+        } catch (e) {}
+      }
     } catch (e) {}
   }
 
   port.onMessage.addListener(function (msg) {
     if (!msg) return;
     if (msg.id === undefined || msg.id === null) {
-      if (msg.op === "ads" && typeof msg.on !== "undefined") { adsOn = !!msg.on; if (adsOn) cosmeticAds(true); }
+      if (msg.op === "ads" && typeof msg.on !== "undefined") { adsOn = !!msg.on; cosmeticAds(adsOn && siteOn); }
       if (msg.op === "forceDark") forceDark(msg.arg === "on");
       return;
     }
@@ -250,11 +260,16 @@
       respond(id, forceDark(msg.arg === "on"));
     } else if (op === "adsState") {
       adsOn = msg.arg !== "off";
-      if (adsOn) cosmeticAds(true);
+      cosmeticAds(adsOn && siteOn);
       respond(id, { ok: true, on: adsOn });
+    } else if (op === "adsSite") {
+      var parts = ("" + msg.arg).split("|");
+      siteOn = parts[0] !== "off";
+      cosmeticAds(adsOn && siteOn);
+      respond(id, { ok: true, on: siteOn, host: parts[1] || "" });
     } else {
       respond(id, { ok: false, error: "unknown op" });
     }
   });
-  if (adsOn) cosmeticAds(true);
+  cosmeticAds(adsOn && siteOn);
 })();

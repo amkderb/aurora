@@ -1,5 +1,6 @@
 package com.ace.aurora
 
+import androidx.activity.compose.BackHandler
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
@@ -12,17 +13,22 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -67,10 +74,12 @@ fun AuroraApp() {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val addressFocused = remember { mutableStateOf(false) }
+    var addrQuery by remember { mutableStateOf("") }
     var kbTick by remember { mutableStateOf(0) }
     fun dropAddressKeyboard() {
         if (addressFocused.value) {
             addressFocused.value = false
+            addrQuery = ""
             kbTick++
         }
     }
@@ -83,6 +92,21 @@ fun AuroraApp() {
 
     fun tip(msg: String) {
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    BackHandler(enabled = sheet.isNotBlank() || detect != null || findOpen || reader != null) {
+        when {
+            sheet == "settings" -> sheet = "more"
+            sheet.isNotBlank() -> sheet = ""
+            detect != null -> detect = null
+            findOpen -> {
+                findOpen = false
+                findQuery = ""
+                findInfo = null
+                browser.clearFind()
+            }
+            reader != null -> reader = null
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -101,11 +125,39 @@ fun AuroraApp() {
                 privateTab = active?.isPrivate == true,
                 loading = loading,
                 secure = active?.secure == true,
-                onGo = { text -> browser.navigate(text) },
+                onGo = { text -> addrQuery = ""; browser.navigate(text) },
                 onAskPally = { browser.askPally() },
-                onFocusChange = { addressFocused.value = it },
+                onFocusChange = {
+                    addressFocused.value = it
+                    if (!it) addrQuery = ""
+                },
+                onTextChange = { addrQuery = it },
                 dismissTick = kbTick
             )
+            val suggestionList = if (addressFocused.value && addrQuery.isNotBlank() && addrQuery != addr) browser.suggestions(addrQuery) else emptyList()
+            if (suggestionList.isNotEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(16.dp))
+                        .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                ) {
+                    suggestionList.forEach { s ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                dropAddressKeyboard()
+                                browser.navigate(s.url)
+                            }.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            GlobeIcon(A.Muted, Modifier.size(14.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(s.title, color = A.Text, fontSize = 13.sp, maxLines = 1)
+                                Text(s.url, color = A.Muted, fontSize = 10.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
             if (loading) {
                 Box(Modifier.fillMaxWidth().height(2.dp).background(A.Line)) {
                     Box(
@@ -138,6 +190,12 @@ fun AuroraApp() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(active.error, color = Color(0xFFFFB4AB), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        "Retry",
+                        color = A.Gold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable { browser.reload() }.padding(horizontal = 8.dp)
+                    )
                     Text("\u2715", color = Color(0xFFFFB4AB), fontSize = 12.sp)
                 }
             }
@@ -187,6 +245,11 @@ fun AuroraApp() {
                             privateTab = active?.isPrivate == true,
                             lastTitle = browser.store.history.firstOrNull()?.title ?: ""
                         ),
+                        recent = browser.store.history,
+                        onRecent = { h ->
+                            dropAddressKeyboard()
+                            browser.openUrlInActiveTab(h.url)
+                        },
                         onContinue = {
                             dropAddressKeyboard()
                             val last = browser.store.history.firstOrNull()?.url ?: "https://m.youtube.com"
@@ -246,7 +309,13 @@ fun AuroraApp() {
                 forceDark = browser.forceDarkOn,
                 desktop = browser.desktopDefault,
                 bookmarked = browser.isBookmarked(),
+                siteHost = if (active != null && !active.isHome) browser.hostOf(active.url) else "",
+                siteBlocked = if (active != null && !active.isHome) browser.siteAdsBlocked(browser.hostOf(active.url)) else false,
                 onToggleAds = { browser.setBlockAds(!browser.blockAdsOn) },
+                onToggleSiteAds = {
+                    if (active != null && !active.isHome) browser.toggleSiteAds(browser.hostOf(active.url))
+                },
+                onOpenSettings = { sheet = "settings" },
                 onClose = { sheet = "" },
                 onAction = { id ->
                     when (id) {
@@ -337,6 +406,10 @@ fun AuroraApp() {
                 onSend = { item ->
                     browser.sendToSonar(item.url)
                     detect = null
+                },
+                onOpen = { item ->
+                    detect = null
+                    browser.newTab(item.url)
                 }
             )
         }
@@ -350,11 +423,37 @@ fun AuroraApp() {
             TabsSheet(
                 tabs = browser.tabs,
                 activeId = browser.activeId,
+                closedCount = browser.closedTabs.size,
                 onPick = { browser.selectTab(it); sheet = "" },
                 onCloseTab = { browser.closeTab(it) },
+                onReopenClosed = {
+                    browser.reopenClosedTab()
+                    sheet = ""
+                },
                 onNewTab = { browser.newTab(); sheet = "" },
                 onNewPrivate = { browser.newTab(private = true); sheet = "" },
                 onClose = { sheet = "" }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = sheet == "settings",
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            SettingsSheet(
+                engine = browser.store.searchEngine,
+                historyCount = browser.store.history.size,
+                hasBackup = browser.hasBackup(),
+                onEngine = { id -> browser.setSearchEngine(id) },
+                onExport = { scope.launch { tip(browser.exportBackup()) } },
+                onRestore = { tip(browser.restoreBackup()) },
+                onClearHistory = {
+                    browser.clearHistory()
+                    tip("History cleared")
+                },
+                onClose = { sheet = "more" }
             )
         }
 

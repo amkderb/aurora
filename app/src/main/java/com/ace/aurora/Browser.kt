@@ -245,6 +245,7 @@ class AuroraBrowser(private val app: Context) {
     val store = AuroraStore(app)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val tabs = mutableStateListOf<TabState>()
+    val closedTabs = mutableStateListOf<ClosedTab>()
     var activeId by mutableStateOf("")
     var engineState by mutableStateOf("starting")
     var blocked by mutableStateOf(0)
@@ -325,6 +326,9 @@ class AuroraBrowser(private val app: Context) {
                                 val m = JSONObject()
                                 m.put("op", "ads")
                                 m.put("on", blockAdsOn)
+                                val allow = JSONArray()
+                                store.allowedSites.forEach { allow.put(it) }
+                                m.put("allow", allow)
                                 port.postMessage(m)
                             } catch (_: Throwable) {
                             }
@@ -439,6 +443,10 @@ class AuroraBrowser(private val app: Context) {
                     val raw = bridge.call("ping", timeoutMs = 2500)
                     applyPing(tab, raw)
                     if (forceDarkOn) bridge.call("forceDark", "on", timeoutMs = 2000)
+                    val siteHost = hostOf(tab.url)
+                    val siteBlock = blockAdsOn && !store.isSiteAllowed(siteHost)
+                    bridge.call("adsState", if (blockAdsOn) "on" else "off", timeoutMs = 1500)
+                    bridge.call("adsSite", (if (siteBlock) "on" else "off") + "|" + siteHost, timeoutMs = 1500)
                     Log.i(TAG, "gecko: page stop success=$success url=${tab.url} title=${tab.title}")
                 }
             }
@@ -516,7 +524,7 @@ class AuroraBrowser(private val app: Context) {
         val t = input.trim()
         if (t.isEmpty()) return
         val tab = activeTab ?: return
-        val url = normalizeInput(t) ?: return
+        val url = normalizeInput(t, store.searchEngine) ?: return
         scope.launch { loadInto(tab, url) }
     }
 
@@ -540,6 +548,10 @@ class AuroraBrowser(private val app: Context) {
     fun closeTab(tab: TabState) {
         val idx = tabs.indexOf(tab)
         if (idx < 0) return
+        if (!tab.isHome && !tab.isPrivate && tab.url.startsWith("http")) {
+            closedTabs.add(0, ClosedTab(tab.url, tab.title.ifBlank { titleForUrl(tab.url) }))
+            while (closedTabs.size > 10) closedTabs.removeAt(closedTabs.size - 1)
+        }
         try {
             tab.session?.close()
         } catch (_: Throwable) {
@@ -553,6 +565,13 @@ class AuroraBrowser(private val app: Context) {
             val next = tabs.getOrNull(idx.coerceAtMost(tabs.size - 1))
             if (next != null) activeId = next.id
         }
+    }
+
+    fun reopenClosedTab() {
+        val c = closedTabs.firstOrNull() ?: return
+        closedTabs.removeAt(0)
+        val t = newTab(null, false, true)
+        scope.launch { loadInto(t, c.url) }
     }
 
     fun goHome() {
@@ -612,22 +631,108 @@ class AuroraBrowser(private val app: Context) {
     fun setBlockAds(on: Boolean) {
         blockAdsOn = on
         store.setBlockAds(on)
-        tabs.forEach { t ->
-            try {
-                t.session?.settings?.setUseTrackingProtection(on)
-            } catch (_: Throwable) {
-            }
-            t.bridge?.let { b -> scope.launch { b.call("adsState", if (on) "on" else "off", 1500) } }
+        applySiteAds()
+    }
+
+    // ---- per-site ad-block pause ----
+    fun hostOf(url: String): String {
+        return try {
+            val h = Uri.parse(url).host ?: return ""
+            h.removePrefix("www.")
+        } catch (_: Throwable) {
+            ""
         }
+    }
+
+    fun siteAdsBlocked(host: String): Boolean = blockAdsOn && host.isNotBlank() && !store.isSiteAllowed(host)
+
+    fun toggleSiteAds(host: String) {
+        if (host.isBlank()) return
+        val wasBlocked = !store.isSiteAllowed(host)
+        store.setSiteAllowed(host, wasBlocked)
+        applySiteAds()
+        tip(if (wasBlocked) "Ads allowed on $host" else "Ads blocked on $host")
+    }
+
+    private fun applySiteAds() {
         adsPort?.let { p ->
             try {
                 val m = JSONObject()
                 m.put("op", "ads")
-                m.put("on", on)
+                m.put("on", blockAdsOn)
+                val allow = JSONArray()
+                store.allowedSites.forEach { allow.put(it) }
+                m.put("allow", allow)
                 p.postMessage(m)
             } catch (_: Throwable) {
             }
         }
+        tabs.forEach { t ->
+            val s = t.session
+            val host = hostOf(t.url)
+            val block = blockAdsOn && !store.isSiteAllowed(host)
+            if (s != null) {
+                try {
+                    s.settings.setUseTrackingProtection(block)
+                } catch (_: Throwable) {
+                }
+            }
+            t.bridge?.let { b ->
+                scope.launch {
+                    b.call("adsState", if (blockAdsOn) "on" else "off", 1500)
+                    b.call("adsSite", (if (block) "on" else "off") + "|" + host, 1500)
+                }
+            }
+        }
+    }
+
+    // ---- address bar suggestions ----
+    fun suggestions(query: String): List<Suggestion> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        val out = ArrayList<Suggestion>()
+        for (b in store.bookmarks) {
+            if (b.url.lowercase().contains(q) || b.title.lowercase().contains(q)) out.add(Suggestion(b.title.ifBlank { b.url }, b.url))
+        }
+        for (h in store.history) {
+            if (out.any { it.url == h.url }) continue
+            if (h.url.lowercase().contains(q) || h.title.lowercase().contains(q)) out.add(Suggestion(h.title.ifBlank { h.url }, h.url))
+        }
+        return out.take(6)
+    }
+
+    // ---- backup ----
+    suspend fun exportBackup(): String {
+        val json = store.backupJson()
+        store.saveInternalBackup(json)
+        return try {
+            val stamp = android.text.format.DateFormat.format("yyyyMMdd-HHmmss", System.currentTimeMillis()).toString()
+            val name = "aurora-backup-$stamp.json"
+            val bytes = json.toByteArray(Charsets.UTF_8)
+            val saved = withContext(Dispatchers.IO) {
+                Downloads.saveStream(app, name, "application/json", bytes.inputStream()) { _, _ -> }
+            }
+            "Backup saved to ${saved.path}"
+        } catch (e: Throwable) {
+            "Backup failed: ${e.message}"
+        }
+    }
+
+    fun setSearchEngine(id: String) {
+        store.setSearchEngine(id)
+        tip("Search engine: " + SEARCH_ENGINES.firstOrNull { it.first == id }?.second.orEmpty())
+    }
+
+    fun hasBackup(): Boolean = store.readInternalBackup() != null
+
+    fun restoreBackup(): String {
+        val text = store.readInternalBackup() ?: return "No backup yet - export one first"
+        val msg = store.restoreBackupJson(text)
+        blockAdsOn = store.blockAds
+        forceDarkOn = store.forceDark
+        desktopDefault = store.desktop
+        applySiteAds()
+        return msg
     }
 
     // ---- bookmarks / history ----
@@ -922,14 +1027,25 @@ class AuroraBrowser(private val app: Context) {
     }
 }
 
-fun normalizeInput(raw: String): String? {
+fun searchUrlFor(engine: String, query: String): String {
+    val enc = URLEncoder.encode(query, "UTF-8")
+    return when (engine.lowercase()) {
+        "google" -> "https://www.google.com/search?q=$enc"
+        "bing" -> "https://www.bing.com/search?q=$enc"
+        "brave" -> "https://search.brave.com/search?q=$enc"
+        "startpage" -> "https://www.startpage.com/sp/search?query=$enc"
+        else -> "https://duckduckgo.com/?q=$enc"
+    }
+}
+
+fun normalizeInput(raw: String, engine: String = "duckduckgo"): String? {
     val t = raw.trim()
     if (t.isEmpty()) return null
     if (t.startsWith("http://") || t.startsWith("https://")) return t
     if (t.startsWith("about:")) return t
     val first = t.substringBefore('/')
     if (!t.contains(" ") && (first.contains(".") || first.startsWith("localhost"))) return "https://$t"
-    return "https://duckduckgo.com/?q=" + URLEncoder.encode(t, "UTF-8")
+    return searchUrlFor(engine, t)
 }
 
 fun titleForUrl(url: String): String {

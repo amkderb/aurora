@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.sp
 import java.util.Calendar
 
 @Composable
-fun HomeScreen(stats: HomeStats, onContinue: () -> Unit, onShortcut: (String) -> Unit, onPill: (String) -> Unit) {
+fun HomeScreen(stats: HomeStats, recent: List<HistoryEntry>, onContinue: () -> Unit, onRecent: (HistoryEntry) -> Unit, onShortcut: (String) -> Unit, onPill: (String) -> Unit) {
     Box(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF070B12), Color(0xFF0A1322), Color(0xFF070B12))))
@@ -62,10 +62,14 @@ fun HomeScreen(stats: HomeStats, onContinue: () -> Unit, onShortcut: (String) ->
             ShortcutRow(onShortcut)
             Spacer(Modifier.height(12.dp))
             PillRow(onPill)
+            if (recent.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                RecentRow(recent, onRecent)
+            }
             Spacer(Modifier.height(12.dp))
             StatsStrip(stats)
             Spacer(Modifier.height(12.dp))
-            FooterLine("AURORA 1.0 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            FooterLine("AURORA 1.1 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -234,5 +238,37 @@ fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, color = A.Emerald, fontFamily = A.Serif, fontWeight = FontWeight.Black, fontSize = 20.sp)
         Text(label, color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun RecentRow(items: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
+            .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text("RECENT", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        items.take(4).forEach { h ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(h) }
+                    .padding(vertical = 7.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(A.Gold))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        h.title.ifBlank { h.url },
+                        color = A.Text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(h.url, color = A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }

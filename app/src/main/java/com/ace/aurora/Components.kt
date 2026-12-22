@@ -70,6 +70,7 @@ fun AddressBar(
     onGo: (String) -> Unit,
     onAskPally: () -> Unit,
     onFocusChange: (Boolean) -> Unit = {},
+    onTextChange: (String) -> Unit = {},
     dismissTick: Int = 0
 ) {
     val focusManager = LocalFocusManager.current
@@ -126,7 +127,7 @@ fun AddressBar(
                 }
                 BasicTextField(
                     value = field,
-                    onValueChange = { field = it },
+                    onValueChange = { field = it; onTextChange(it.text) },
                     singleLine = true,
                     textStyle = TextStyle(color = A.Text, fontSize = 13.sp),
                     cursorBrush = SolidColor(A.Emerald),

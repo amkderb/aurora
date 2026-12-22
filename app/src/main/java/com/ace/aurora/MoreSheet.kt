@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -36,7 +37,11 @@ fun MoreSheet(
     forceDark: Boolean,
     desktop: Boolean,
     bookmarked: Boolean,
+    siteHost: String,
+    siteBlocked: Boolean,
     onToggleAds: () -> Unit,
+    onToggleSiteAds: () -> Unit,
+    onOpenSettings: () -> Unit,
     onAction: (String) -> Unit,
     onClose: () -> Unit
 ) {
@@ -50,6 +55,13 @@ fun MoreSheet(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("More", color = A.Text, fontFamily = A.Serif, fontWeight = FontWeight.Black, fontSize = 26.sp)
             Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                    .clickable { onOpenSettings() }.padding(horizontal = 12.dp, vertical = 7.dp)
+            ) {
+                Text("Settings", color = A.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.width(8.dp))
             Box(
                 Modifier.size(34.dp).clip(CircleShape).background(A.Card).border(1.dp, A.Line, CircleShape).clickable { onClose() },
                 contentAlignment = Alignment.Center
@@ -88,29 +100,48 @@ fun MoreSheet(
             MoreTile(if (bookmarked) "Bookmarked" else "Bookmark", Modifier.weight(1f), onClick = { onAction("bookmark") }) { BookmarkIcon(if (bookmarked) A.Emerald else A.Text, Modifier.size(20.dp)) }
         }
         Spacer(Modifier.height(10.dp))
-        Row(
+        Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
-                .border(1.dp, A.Line, RoundedCornerShape(14.dp)).clickable { onToggleAds() }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            ShieldIcon(A.Emerald, Modifier.size(18.dp))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Block ads + trackers", color = A.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("$blocked blocked since launch", color = A.Muted, fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth().clickable { onToggleAds() }, verticalAlignment = Alignment.CenterVertically) {
+                ShieldIcon(A.Emerald, Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Block ads + trackers", color = A.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("$blocked blocked since launch", color = A.Muted, fontSize = 11.sp)
+                }
+                Text(if (blockAds) "ON" else "OFF", color = if (blockAds) A.Emerald else A.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.width(44.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (blockAds) A.Emerald else Color(0xFF283446)),
+                    contentAlignment = if (blockAds) Alignment.CenterEnd else Alignment.CenterStart
+                ) {
+                    Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (blockAds) A.EmeraldDeep else A.Muted))
+                }
             }
-            Text(if (blockAds) "ON" else "OFF", color = if (blockAds) A.Emerald else A.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(10.dp))
-            Box(
-                Modifier.width(44.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (blockAds) A.Emerald else Color(0xFF283446)),
-                contentAlignment = if (blockAds) Alignment.CenterEnd else Alignment.CenterStart
-            ) {
-                Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (blockAds) A.EmeraldDeep else A.Muted))
+            if (siteHost.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().clickable { onToggleSiteAds() }, verticalAlignment = Alignment.CenterVertically) {
+                    GlobeIcon(A.Gold, Modifier.size(16.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Ads on $siteHost", color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (siteBlocked) "Blocked on this site" else "Paused - ads allowed here", color = A.Muted, fontSize = 11.sp)
+                    }
+                    Text(if (siteBlocked) "ON" else "OFF", color = if (siteBlocked) A.Emerald else A.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        Modifier.width(44.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (siteBlocked) A.Emerald else Color(0xFF283446)),
+                        contentAlignment = if (siteBlocked) Alignment.CenterEnd else Alignment.CenterStart
+                    ) {
+                        Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (siteBlocked) A.EmeraldDeep else A.Muted))
+                    }
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 1.0 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 1.1 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

@@ -19,11 +19,136 @@ class AuroraStore(private val ctx: Context) {
         private set
     var desktop: Boolean = prefs.getBoolean("desktop", false)
         private set
+    var searchEngine: String = prefs.getString("search_engine", "duckduckgo") ?: "duckduckgo"
+        private set
+    val allowedSites = mutableStateListOf<String>()
 
     init {
         loadHistory()
         loadBookmarks()
         loadDownloads()
+        loadSites()
+    }
+
+    fun setSearchEngine(id: String) {
+        searchEngine = id
+        prefs.edit().putString("search_engine", id).apply()
+    }
+
+    // ---- per-site ad block pause ----
+    private fun loadSites() {
+        try {
+            val s = prefs.getString("ads_allowed_sites", "") ?: ""
+            allowedSites.clear()
+            if (s.isNotBlank()) {
+                val arr = JSONArray(s)
+                for (i in 0 until arr.length()) {
+                    val h = arr.optString(i, "")
+                    if (h.isNotBlank()) allowedSites.add(h)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun saveSites() {
+        try {
+            val arr = JSONArray()
+            allowedSites.forEach { arr.put(it) }
+            prefs.edit().putString("ads_allowed_sites", arr.toString()).apply()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun isSiteAllowed(host: String): Boolean = allowedSites.any { it == host }
+
+    fun setSiteAllowed(host: String, allowed: Boolean) {
+        if (host.isBlank()) return
+        allowedSites.removeAll { it == host }
+        if (allowed) allowedSites.add(host)
+        saveSites()
+    }
+
+    // ---- backup ----
+    fun backupJson(): String {
+        val root = JSONObject()
+        root.put("version", 1)
+        root.put("exported", System.currentTimeMillis())
+        val b = JSONArray()
+        bookmarks.forEach { b.put(JSONObject().put("u", it.url).put("t", it.title).put("d", it.time)) }
+        root.put("bookmarks", b)
+        val h = JSONArray()
+        history.forEach { h.put(JSONObject().put("u", it.url).put("t", it.title).put("d", it.time)) }
+        root.put("history", h)
+        root.put("searchEngine", searchEngine)
+        root.put("blockAds", blockAds)
+        root.put("forceDark", forceDark)
+        root.put("desktop", desktop)
+        val s = JSONArray()
+        allowedSites.forEach { s.put(it) }
+        root.put("allowedSites", s)
+        return root.toString()
+    }
+
+    fun restoreBackupJson(text: String): String {
+        return try {
+            val root = JSONObject(text)
+            val b = root.optJSONArray("bookmarks")
+            if (b != null) {
+                bookmarks.clear()
+                for (i in 0 until b.length()) {
+                    val o = b.optJSONObject(i) ?: continue
+                    val u = o.optString("u", "")
+                    if (u.isBlank()) continue
+                    bookmarks.add(Bookmark(u, o.optString("t", ""), o.optLong("d", 0L)))
+                }
+                saveBookmarks()
+            }
+            val h = root.optJSONArray("history")
+            if (h != null) {
+                history.clear()
+                for (i in 0 until h.length()) {
+                    val o = h.optJSONObject(i) ?: continue
+                    val u = o.optString("u", "")
+                    if (u.isBlank()) continue
+                    history.add(HistoryEntry(u, o.optString("t", ""), o.optLong("d", 0L)))
+                }
+                saveHistory()
+            }
+            val se = root.optString("searchEngine", "")
+            if (se.isNotBlank()) setSearchEngine(se)
+            if (root.has("blockAds")) setBlockAds(root.optBoolean("blockAds", true))
+            if (root.has("forceDark")) setForceDark(root.optBoolean("forceDark", false))
+            if (root.has("desktop")) setDesktop(root.optBoolean("desktop", false))
+            val s = root.optJSONArray("allowedSites")
+            if (s != null) {
+                allowedSites.clear()
+                for (i in 0 until s.length()) {
+                    val host = s.optString(i, "")
+                    if (host.isNotBlank()) allowedSites.add(host)
+                }
+                saveSites()
+            }
+            "Backup restored"
+        } catch (e: Throwable) {
+            "Restore failed: ${e.message}"
+        }
+    }
+
+    fun saveInternalBackup(text: String) {
+        try {
+            File(ctx.filesDir, "backup.json").writeText(text)
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun readInternalBackup(): String? {
+        return try {
+            val f = File(ctx.filesDir, "backup.json")
+            if (f.exists()) f.readText() else null
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun setBlockAds(on: Boolean) {

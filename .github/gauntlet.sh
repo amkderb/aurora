@@ -183,6 +183,16 @@ dump_ui 03-more
 check "more sheet" "Block ads + trackers" "$OUT/03-more.xml"
 check "ad block toggle" "Block ads + trackers" "$OUT/03-more.xml"
 check "more detect tile" "Detect videos" "$OUT/03-more.xml"
+check "more site ads row" "Ads on example.com" "$OUT/03-more.xml"
+tap_text "Settings" exact || true
+sleep 2
+shot 03b-settings 1
+dump_ui 03b-settings
+check "settings sheet search engine" "SEARCH ENGINE" "$OUT/03b-settings.xml"
+check "settings export backup" "Export backup" "$OUT/03b-settings.xml"
+check "settings restore backup" "Restore backup" "$OUT/03b-settings.xml"
+adb shell input keyevent 4 || true
+sleep 2
 
 # 3) Detect videos on a page with no video (example.com)
 tap_text "Detect videos" contains || true
@@ -215,6 +225,7 @@ shot 06-detect-videos 1
 dump_ui 06-detect-videos
 check "detect found videos" "Download with Sonar" "$OUT/06-detect-videos.xml"
 check "detect row shown" "VIDEO" "$OUT/06-detect-videos.xml"
+check "detect open button" "Open" "$OUT/06-detect-videos.xml"
 tap_text "Close" exact || adb shell input keyevent 4 || true
 sleep 1
 

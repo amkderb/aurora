@@ -25,6 +25,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,8 +74,10 @@ fun BaseSheet(title: String, subtitle: String, onClose: () -> Unit, content: @Co
 fun TabsSheet(
     tabs: List<TabState>,
     activeId: String,
+    closedCount: Int,
     onPick: (TabState) -> Unit,
     onCloseTab: (TabState) -> Unit,
+    onReopenClosed: () -> Unit,
     onNewTab: () -> Unit,
     onNewPrivate: () -> Unit,
     onClose: () -> Unit
@@ -132,6 +138,16 @@ fun TabsSheet(
                 contentAlignment = Alignment.Center
             ) {
                 Text("+ Private tab", color = A.Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
+        if (closedCount > 0) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onReopenClosed() }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Reopen closed tab ($closedCount)", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
     }
@@ -247,6 +263,7 @@ fun HistorySheet(items: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onCl
 
 @Composable
 fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
+    var textSize by remember { mutableStateOf(17f) }
     Column(
         Modifier.fillMaxSize().background(A.Ink).statusBarsPadding().navigationBarsPadding()
     ) {
@@ -260,6 +277,22 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
                     Text(article.site, color = A.Muted, fontSize = 11.sp)
                 }
             }
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(A.Card).border(1.dp, A.Line, CircleShape)
+                    .clickable { if (textSize > 13f) textSize -= 1f },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("A-", color = A.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(6.dp))
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(A.Card).border(1.dp, A.Line, CircleShape)
+                    .clickable { if (textSize < 24f) textSize += 1f },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("A+", color = A.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(6.dp))
             Box(
                 Modifier.size(34.dp).clip(CircleShape).background(A.Card).border(1.dp, A.Line, CircleShape)
                     .clickable { onClose() },
@@ -277,7 +310,7 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
                 Text(article.byline, color = A.Gold, fontSize = 12.sp)
             }
             Spacer(Modifier.height(14.dp))
-            Text(article.text, color = A.Text.copy(alpha = 0.92f), fontFamily = A.Serif, fontSize = 17.sp, lineHeight = 26.sp)
+            Text(article.text, color = A.Text.copy(alpha = 0.92f), fontFamily = A.Serif, fontSize = textSize.sp, lineHeight = (textSize * 1.5f).sp)
             Spacer(Modifier.height(30.dp))
         }
     }

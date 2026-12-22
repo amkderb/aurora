@@ -1,0 +1,138 @@
+package com.ace.aurora
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+val SEARCH_ENGINES = listOf(
+    "duckduckgo" to "DuckDuckGo",
+    "google" to "Google",
+    "bing" to "Bing",
+    "brave" to "Brave",
+    "startpage" to "Startpage"
+)
+
+@Composable
+fun SettingsSheet(
+    engine: String,
+    historyCount: Int,
+    hasBackup: Boolean,
+    onEngine: (String) -> Unit,
+    onExport: () -> Unit,
+    onRestore: () -> Unit,
+    onClearHistory: () -> Unit,
+    onClose: () -> Unit
+) {
+    val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Color(0xFF0C1420)).border(1.dp, A.Line, shape)
+            .verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Box(Modifier.align(Alignment.CenterHorizontally).width(42.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF2A3648)))
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Settings", color = A.Text, fontFamily = A.Serif, fontWeight = FontWeight.Black, fontSize = 24.sp)
+                Text("Saved on this phone only", color = A.Muted, fontSize = 12.sp)
+            }
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(A.Card).border(1.dp, A.Line, CircleShape).clickable { onClose() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("\u2715", color = A.Muted, fontSize = 15.sp)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("SEARCH ENGINE", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SEARCH_ENGINES.take(3).forEach { (id, label) ->
+                EngineChip(label, selected = engine == id, modifier = Modifier.weight(1f)) { onEngine(id) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SEARCH_ENGINES.drop(3).forEach { (id, label) ->
+                EngineChip(label, selected = engine == id, modifier = Modifier.weight(1f)) { onEngine(id) }
+            }
+            Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("BACKUP", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Emerald)
+                    .clickable { onExport() }.padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Export backup", color = A.EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                    .background(if (hasBackup) A.Card else A.Card.copy(alpha = 0.4f))
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                    .clickable(enabled = hasBackup) { onRestore() }.padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Restore backup", color = if (hasBackup) A.Text else A.Muted, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Saves bookmarks, history, search engine and site settings to Downloads/Aurora and keeps a copy inside Aurora for restoring",
+            color = A.Muted,
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(18.dp))
+        Text("DATA", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onClearHistory() }.padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Clear history ($historyCount pages)", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        FooterLine("Aurora 1.1 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+fun EngineChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(14.dp))
+            .background(if (selected) A.Emerald else A.Card)
+            .border(1.dp, if (selected) A.Emerald else A.Line, RoundedCornerShape(14.dp))
+            .clickable { onClick() }.padding(vertical = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = if (selected) A.EmeraldDeep else A.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
