@@ -245,7 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 2.5" "AURORA 2.5" "$OUT/01-home.xml"
+check "home version 2.6" "AURORA 2.6" "$OUT/01-home.xml"
 check "home private button" "Private" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
@@ -339,7 +339,7 @@ sleep 1
 adb shell input swipe $((W / 2)) $((H * 70 / 100)) $((W / 2)) $((H * 35 / 100)) 300 || true
 sleep 2
 dump_ui 03f-settings-custom
-check "settings about version" "Aurora 2.5" "$OUT/03f-settings-custom.xml"
+check "settings about version" "Aurora 2.6" "$OUT/03f-settings-custom.xml"
 check "settings custom search section" "CUSTOM SEARCH ENGINE" "$OUT/03f-settings-custom.xml"
 check "settings engine name field" "Engine name" "$OUT/03f-settings-custom.xml"
 check "settings engine url field" "Engine URL" "$OUT/03f-settings-custom.xml"
@@ -537,6 +537,7 @@ check "link menu copy link" "Copy link" "$OUT/06b-link-menu.xml"
 check "link menu share link" "Share link" "$OUT/06b-link-menu.xml"
 check "link menu download link" "Download link" "$OUT/06b-link-menu.xml"
 check "link menu ask pally" "Ask Pally about link" "$OUT/06b-link-menu.xml"
+check "link menu read later" "Read later" "$OUT/06b-link-menu.xml"
 tap_text "Download link" exact || true
 sleep 6
 tap_nav 4
@@ -545,6 +546,7 @@ shot 06b2-download 1
 dump_ui 06b2-download
 check "link download listed" "Clear finished list" "$OUT/06b2-download.xml"
 check "download share button" "Share file" "$OUT/06b2-download.xml"
+check "download copy link button" "Copy link" "$OUT/06b2-download.xml"
 check "download delete button" "Delete file" "$OUT/06b2-download.xml"
 check "downloads search field" "Search downloads" "$OUT/06b2-download.xml"
 tap_text "Search downloads" contains || true
@@ -737,6 +739,7 @@ check "home reading card" "READ LATER" "$OUT/11c-home-lower.xml"
 check "home reading see all" "See reading list" "$OUT/11c-home-lower.xml"
 check "home clear recent button" "Clear recent" "$OUT/11c-home-lower.xml"
 check "home see all recent" "See all recent" "$OUT/11c-home-lower.xml"
+check "home recent new tab button" "Open in new tab" "$OUT/11c-home-lower.xml"
 # 2.1: scroll down to the TOP SITES card at the bottom of home
 adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 25 / 100)) 400 || true
 sleep 2
@@ -746,6 +749,7 @@ check "home top sites card" "TOP SITES" "$OUT/11d-home-bottom.xml"
 check "home top sites host" "amkderb.github.io" "$OUT/11d-home-bottom.xml"
 check "home top sites visit count" "visit" "$OUT/11d-home-bottom.xml"
 check "home see all top sites" "See all top sites" "$OUT/11d-home-bottom.xml"
+check "home top sites new tab button" "Open in new tab" "$OUT/11d-home-bottom.xml"
 # back to the top for the shortcuts editor
 adb shell input swipe $((W / 2)) $((H * 25 / 100)) $((W / 2)) $((H * 85 / 100)) 400 || true
 sleep 1

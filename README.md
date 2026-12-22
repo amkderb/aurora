@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 2.5 (versionCode 17)
+- Package: `com.ace.aurora`, version 2.6 (versionCode 18)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,12 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 2.6
+
+- Link menu Read later: long-press a link and tap Read later to save it straight to your Reading list (tap it again to take it out)
+- Downloads Copy link: every download row has a Copy link button that copies its link to the clipboard
+- Home cards open in new tab: each row on the home RECENT, TOP SITES, BOOKMARKS and READ LATER cards has a small arrow button that opens the page in a new tab
 
 ## What is new in 2.5
 

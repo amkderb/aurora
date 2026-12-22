@@ -62,11 +62,15 @@ fun HomeScreen(
     onClearRecent: () -> Unit = {},
     bookmarks: List<Bookmark> = emptyList(),
     onBookmark: (Bookmark) -> Unit = {},
+    onBookmarkNew: (Bookmark) -> Unit = {},
     onSeeBookmarks: () -> Unit = {},
     reading: List<ReadingItem> = emptyList(),
     onReading: (ReadingItem) -> Unit = {},
+    onReadingNew: (ReadingItem) -> Unit = {},
     onSeeReading: () -> Unit = {},
     onTopSite: (TopSite) -> Unit = {},
+    onTopSiteNew: (TopSite) -> Unit = {},
+    onRecentNew: (HistoryEntry) -> Unit = {},
     onSeeRecent: () -> Unit = {},
     onSeeTopSites: () -> Unit = {},
     onPrivate: () -> Unit = {}
@@ -86,25 +90,25 @@ fun HomeScreen(
             ShortcutRow(shortcuts, onShortcut, onEditShortcuts)
             if (bookmarks.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                BookmarksRow(bookmarks, onBookmark, onSeeBookmarks)
+                BookmarksRow(bookmarks, onBookmark, onSeeBookmarks, onBookmarkNew)
             }
             if (reading.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                ReadingRow(reading, onReading, onSeeReading)
+                ReadingRow(reading, onReading, onSeeReading, onReadingNew)
             }
             if (recent.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                RecentRow(recent, onRecent, onClearRecent, onSeeRecent)
+                RecentRow(recent, onRecent, onClearRecent, onSeeRecent, onRecentNew)
                 val top = topSitesFrom(recent)
                 if (top.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    TopSitesRow(top, onTopSite, onSeeTopSites)
+                    TopSitesRow(top, onTopSite, onSeeTopSites, onTopSiteNew)
                 }
             }
             Spacer(Modifier.height(12.dp))
             StatsStrip(stats)
             Spacer(Modifier.height(12.dp))
-            FooterLine("AURORA 2.5 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            FooterLine("AURORA 2.6 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -299,7 +303,7 @@ fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun BookmarksRow(items: List<Bookmark>, onOpen: (Bookmark) -> Unit, onSeeAll: () -> Unit) {
+fun BookmarksRow(items: List<Bookmark>, onOpen: (Bookmark) -> Unit, onSeeAll: () -> Unit, onOpenNew: (Bookmark) -> Unit = {}) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
             .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
@@ -334,13 +338,21 @@ fun BookmarksRow(items: List<Bookmark>, onOpen: (Bookmark) -> Unit, onSeeAll: ()
                     )
                     Text(bm.url, color = A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                Box(
+                    Modifier.size(30.dp).clip(CircleShape)
+                        .semantics { contentDescription = "Open in new tab" }
+                        .clickable { onOpenNew(bm) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("\u2197", color = A.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
 }
 
 @Composable
-fun ReadingRow(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onSeeAll: () -> Unit) {
+fun ReadingRow(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onSeeAll: () -> Unit, onOpenNew: (ReadingItem) -> Unit = {}) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
             .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
@@ -375,13 +387,21 @@ fun ReadingRow(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onSeeAll
                     )
                     Text(item.url, color = A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                Box(
+                    Modifier.size(30.dp).clip(CircleShape)
+                        .semantics { contentDescription = "Open in new tab" }
+                        .clickable { onOpenNew(item) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("\u2197", color = A.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
 }
 
 @Composable
-fun TopSitesRow(items: List<TopSite>, onOpen: (TopSite) -> Unit, onSeeAll: () -> Unit = {}) {
+fun TopSitesRow(items: List<TopSite>, onOpen: (TopSite) -> Unit, onSeeAll: () -> Unit = {}, onOpenNew: (TopSite) -> Unit = {}) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
             .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
@@ -416,6 +436,14 @@ fun TopSitesRow(items: List<TopSite>, onOpen: (TopSite) -> Unit, onSeeAll: () ->
                     )
                     Text(s.title, color = A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                Box(
+                    Modifier.size(30.dp).clip(CircleShape)
+                        .semantics { contentDescription = "Open in new tab" }
+                        .clickable { onOpenNew(s) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("\u2197", color = A.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
                 Text(
                     if (s.count == 1) "1 visit" else "${s.count} visits",
                     color = A.Gold,
@@ -428,7 +456,7 @@ fun TopSitesRow(items: List<TopSite>, onOpen: (TopSite) -> Unit, onSeeAll: () ->
 }
 
 @Composable
-fun RecentRow(items: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onClear: () -> Unit = {}, onSeeAll: () -> Unit = {}) {
+fun RecentRow(items: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onClear: () -> Unit = {}, onSeeAll: () -> Unit = {}, onOpenNew: (HistoryEntry) -> Unit = {}) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
             .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
@@ -470,6 +498,14 @@ fun RecentRow(items: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onClear
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(h.url, color = A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Box(
+                    Modifier.size(30.dp).clip(CircleShape)
+                        .semantics { contentDescription = "Open in new tab" }
+                        .clickable { onOpenNew(h) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("\u2197", color = A.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

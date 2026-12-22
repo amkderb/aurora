@@ -1375,6 +1375,17 @@ class AuroraBrowser(private val app: Context) {
 
     fun removeReading(url: String) = store.removeReading(url)
 
+    fun addReadingFromLink(url: String, label: String): Boolean {
+        if (!url.startsWith("http")) {
+            tip("Can't save that link")
+            return false
+        }
+        val title = label.trim().ifBlank { titleForUrl(url) }
+        val added = store.toggleReading(url, title)
+        tip(if (added) "Saved to reading list" else "Removed from reading list")
+        return added
+    }
+
     fun copyCurrentLink(): Boolean {
         val tab = activeTab ?: return false
         if (tab.isHome || !tab.url.startsWith("http")) {

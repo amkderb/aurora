@@ -401,6 +401,10 @@ fun AuroraApp(
                             dropAddressKeyboard()
                             browser.openUrlInActiveTab(h.url)
                         },
+                        onRecentNew = { h ->
+                            dropAddressKeyboard()
+                            browser.newTab(h.url)
+                        },
                         onContinue = {
                             dropAddressKeyboard()
                             val last = browser.store.history.firstOrNull()?.url ?: "https://m.youtube.com"
@@ -432,6 +436,10 @@ fun AuroraApp(
                             dropAddressKeyboard()
                             browser.openUrlInActiveTab(bm.url)
                         },
+                        onBookmarkNew = { bm ->
+                            dropAddressKeyboard()
+                            browser.newTab(bm.url)
+                        },
                         onSeeBookmarks = {
                             dropAddressKeyboard()
                             sheet = "bookmarks"
@@ -441,6 +449,10 @@ fun AuroraApp(
                             dropAddressKeyboard()
                             browser.openUrlInActiveTab(item.url)
                         },
+                        onReadingNew = { item ->
+                            dropAddressKeyboard()
+                            browser.newTab(item.url)
+                        },
                         onSeeReading = {
                             dropAddressKeyboard()
                             sheet = "readinglist"
@@ -448,6 +460,10 @@ fun AuroraApp(
                         onTopSite = { site ->
                             dropAddressKeyboard()
                             browser.openUrlInActiveTab(site.url)
+                        },
+                        onTopSiteNew = { site ->
+                            dropAddressKeyboard()
+                            browser.newTab(site.url)
                         },
                         onPrivate = {
                             dropAddressKeyboard()
@@ -535,6 +551,10 @@ fun AuroraApp(
                     onAskPally = {
                         browser.linkMenu = null
                         browser.askPallyLink(target.url)
+                    },
+                    onReadLater = {
+                        browser.linkMenu = null
+                        browser.addReadingFromLink(target.url, target.label)
                     },
                     onClose = { browser.linkMenu = null }
                 )

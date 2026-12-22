@@ -293,6 +293,7 @@ fun LinkSheet(
     onBookworm: () -> Unit = {},
     onSonar: () -> Unit = {},
     onAskPally: () -> Unit = {},
+    onReadLater: () -> Unit = {},
     onClose: () -> Unit
 ) {
     val title = when (target.kind) {
@@ -356,6 +357,15 @@ fun LinkSheet(
         }
         Spacer(Modifier.height(8.dp))
         Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                .clickable { onReadLater() }.padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Read later", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF0F3323))
                 .border(1.dp, A.Emerald, RoundedCornerShape(16.dp))
                 .clickable { onAskPally() }.padding(vertical = 12.dp),
@@ -401,6 +411,7 @@ fun DownloadsSheet(
     onClose: () -> Unit
 ) {
     var q by remember { mutableStateOf("") }
+    val dlCtx = LocalContext.current
     val needle = q.trim().lowercase()
     val shown = if (needle.isEmpty()) items else items.filter {
         it.name.lowercase().contains(needle) || it.url.lowercase().contains(needle)
@@ -462,6 +473,19 @@ fun DownloadsSheet(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onShare(e) }
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                        Text(
+                            "Copy link",
+                            color = A.Gold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                                try {
+                                    val cm = dlCtx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("link", e.url))
+                                } catch (_: Throwable) {
+                                }
+                            }.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
