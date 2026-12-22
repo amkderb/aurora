@@ -700,6 +700,10 @@ class AuroraBrowser(private val app: Context) {
         if (cur == null || cur.isHome) openUrlInActiveTab(url) else newTab(url)
     }
 
+    fun openInNewTab(url: String) {
+        newTab(url)
+    }
+
     fun newTab(url: String? = null, private: Boolean = false, activate: Boolean = true): TabState {
         val t = TabState(UUID.randomUUID().toString(), private)
         tabs.add(t)
@@ -1318,6 +1322,17 @@ class AuroraBrowser(private val app: Context) {
         val ok = store.addBookmarkManual(title, url)
         tip(if (ok) "Bookmark saved" else "Enter a link first")
         return ok
+    }
+
+    fun bookmarkAllTabs(): Int {
+        var added = 0
+        ArrayList(tabs).forEach { t ->
+            if (t.isHome || t.isPrivate || !t.url.startsWith("http")) return@forEach
+            if (store.isBookmarked(t.url)) return@forEach
+            if (store.addBookmarkManual(t.title.ifBlank { titleForUrl(t.url) }, t.url)) added++
+        }
+        tip(if (added > 0) "Bookmarked $added " + (if (added == 1) "tab" else "tabs") else "All tabs already bookmarked")
+        return added
     }
 
     fun editBookmark(oldUrl: String, title: String, url: String): Boolean {

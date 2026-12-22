@@ -245,7 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 2.4" "AURORA 2.4" "$OUT/01-home.xml"
+check "home version 2.5" "AURORA 2.5" "$OUT/01-home.xml"
 check "home private button" "Private" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
@@ -304,7 +304,6 @@ tap_text "Export history.html" exact || true
 sleep 2
 adb shell ls /sdcard/Download/Aurora 2>/dev/null | tr -d '\r' > "$OUT/export_ls2.txt" || true
 if grep -qi "history.html" "$OUT/export_ls2.txt"; then echo "history export file: YES" >> "$OUT/checks.txt"; else echo "history export file: NO" >> "$OUT/checks.txt"; fi
-check "settings about version" "Aurora 2.4" "$OUT/03f-settings-custom.xml"
 check "settings ecosia chip" "Ecosia" "$OUT/03b-settings.xml"
 check "settings https only row" "HTTPS-only" "$OUT/03b-settings.xml"
 tap_text "HTTPS-only" exact || true
@@ -340,6 +339,7 @@ sleep 1
 adb shell input swipe $((W / 2)) $((H * 70 / 100)) $((W / 2)) $((H * 35 / 100)) 300 || true
 sleep 2
 dump_ui 03f-settings-custom
+check "settings about version" "Aurora 2.5" "$OUT/03f-settings-custom.xml"
 check "settings custom search section" "CUSTOM SEARCH ENGINE" "$OUT/03f-settings-custom.xml"
 check "settings engine name field" "Engine name" "$OUT/03f-settings-custom.xml"
 check "settings engine url field" "Engine URL" "$OUT/03f-settings-custom.xml"
@@ -447,6 +447,7 @@ check "reading list saved page" "Aurora Video Test" "$OUT/05d-reading-list.xml"
 check "reading list remove button" "Remove from reading list" "$OUT/05d-reading-list.xml"
 check "reading list search field" "Search reading list" "$OUT/05d-reading-list.xml"
 check "reading list clear all" "Clear reading list" "$OUT/05d-reading-list.xml"
+check "reading list new tab button" "Open reading list item in new tab" "$OUT/05d-reading-list.xml"
 tap_text "Search reading list" contains || true
 sleep 1
 adb shell input text "zzzz" || true
@@ -598,6 +599,7 @@ dump_ui 06f-bookmarks
 check "bookmarks search field" "Search bookmarks" "$OUT/06f-bookmarks.xml"
 check "bookmarks add button" "Add bookmark" "$OUT/06f-bookmarks.xml"
 check "bookmarks edit button" "Edit bookmark" "$OUT/06f-bookmarks.xml"
+check "bookmarks new tab button" "Open bookmark in new tab" "$OUT/06f-bookmarks.xml"
 check "bookmarks sort toggle" "Newest" "$OUT/06f-bookmarks.xml"
 tap_text "Newest" exact || true
 sleep 2
@@ -630,6 +632,7 @@ sleep 2
 dump_ui 06g-history
 check "history search field" "Search history" "$OUT/06g-history.xml"
 check "history remove button" "Remove from history" "$OUT/06g-history.xml"
+check "history new tab button" "Open history page in new tab" "$OUT/06g-history.xml"
 check "history clear hour" "Clear last hour" "$OUT/06g-history.xml"
 check "history clear today" "Clear today" "$OUT/06g-history.xml"
 check "history clear all" "Clear all" "$OUT/06g-history.xml"
@@ -685,6 +688,7 @@ check "tabs grid layout" "grid" "$OUT/09-tabs-two.xml"
 check "tabs search field" "Search tabs" "$OUT/09-tabs-two.xml"
 check "tabs close others button" "Close other tabs" "$OUT/09-tabs-two.xml"
 check "tabs close duplicates button" "Close duplicate tabs" "$OUT/09-tabs-two.xml"
+check "tabs bookmark all button" "Bookmark all tabs" "$OUT/09-tabs-two.xml"
 check "tabs move left button" "Move tab left" "$OUT/09-tabs-two.xml"
 check "tabs move right button" "Move tab right" "$OUT/09-tabs-two.xml"
 tap_text "Search tabs" contains || true

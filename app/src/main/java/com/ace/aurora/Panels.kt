@@ -97,6 +97,7 @@ fun TabsSheet(
     onCloseOthers: () -> Unit = {},
     onClosePrivate: () -> Unit = {},
     onCloseDuplicates: () -> Unit = {},
+    onBookmarkAll: () -> Unit = {},
     onMove: (TabState, Int) -> Unit = { _, _ -> },
     onDuplicate: () -> Unit = {},
     onClose: () -> Unit
@@ -190,6 +191,14 @@ fun TabsSheet(
                 contentAlignment = Alignment.Center
             ) {
                 Text("Close duplicate tabs", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onBookmarkAll() }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Bookmark all tabs", color = A.Emerald, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
         if (tabs.any { it.isPrivate }) {
@@ -512,6 +521,7 @@ fun SheetSearchField(query: String, placeholder: String, onChange: (String) -> U
 fun BookmarksSheet(
     items: List<Bookmark>,
     onOpen: (Bookmark) -> Unit,
+    onOpenNewTab: (Bookmark) -> Unit = {},
     onRemove: (Bookmark) -> Unit,
     onEdit: (String, String, String) -> Boolean = { _, _, _ -> false },
     onAdd: (String, String) -> Boolean = { _, _ -> false },
@@ -655,6 +665,16 @@ fun BookmarksSheet(
                                 Text(bm.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Text(
+                                "New tab",
+                                color = A.Emerald,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                                    .semantics { contentDescription = "Open bookmark in new tab" }
+                                    .clickable { onOpenNewTab(bm) }
+                                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                            )
+                            Text(
                                 "Edit",
                                 color = A.Gold,
                                 fontSize = 12.sp,
@@ -686,6 +706,7 @@ fun BookmarksSheet(
 fun HistorySheet(
     items: List<HistoryEntry>,
     onOpen: (HistoryEntry) -> Unit,
+    onOpenNewTab: (HistoryEntry) -> Unit = {},
     onRemove: (HistoryEntry) -> Unit = {},
     onClear: () -> Unit,
     onClearHour: () -> Unit = {},
@@ -733,13 +754,23 @@ fun HistorySheet(
                         Spacer(Modifier.width(8.dp))
                         Column(horizontalAlignment = Alignment.End) {
                             Text(fmtTime(h.time), color = A.Muted, fontSize = 10.sp)
-                            Box(
-                                Modifier.size(26.dp).clip(CircleShape)
-                                    .semantics { contentDescription = "Remove from history" }
-                                    .clickable { onRemove(h) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("\u2715", color = A.Muted, fontSize = 11.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier.size(26.dp).clip(CircleShape)
+                                        .semantics { contentDescription = "Open history page in new tab" }
+                                        .clickable { onOpenNewTab(h) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("\u2197", color = A.Emerald, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Box(
+                                    Modifier.size(26.dp).clip(CircleShape)
+                                        .semantics { contentDescription = "Remove from history" }
+                                        .clickable { onRemove(h) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("\u2715", color = A.Muted, fontSize = 11.sp)
+                                }
                             }
                         }
                     }
@@ -774,7 +805,7 @@ fun HistorySheet(
 }
 
 @Composable
-fun ReadingListSheet(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onRemove: (ReadingItem) -> Unit, onClearAll: () -> Unit = {}, onClose: () -> Unit) {
+fun ReadingListSheet(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onOpenNewTab: (ReadingItem) -> Unit = {}, onRemove: (ReadingItem) -> Unit, onClearAll: () -> Unit = {}, onClose: () -> Unit) {
     var q by remember { mutableStateOf("") }
     val needle = q.trim().lowercase()
     val shown = if (needle.isEmpty()) items else items.filter {
@@ -806,6 +837,16 @@ fun ReadingListSheet(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, on
                         Text(item.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(8.dp))
+                    Text(
+                        "New tab",
+                        color = A.Emerald,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                            .semantics { contentDescription = "Open reading list item in new tab" }
+                            .clickable { onOpenNewTab(item) }
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                    )
                     Box(
                         Modifier.size(28.dp).clip(CircleShape)
                             .semantics { contentDescription = "Remove from reading list" }

@@ -736,6 +736,7 @@ fun AuroraApp(
                     sheet = ""
                 },
                 onCloseDuplicates = { browser.closeDuplicateTabs() },
+                onBookmarkAll = { browser.bookmarkAllTabs() },
                 onMove = { t, d -> browser.moveTab(t, d) },
                 onDuplicate = {
                     sheet = ""
@@ -843,6 +844,10 @@ fun AuroraApp(
                     sheet = ""
                     browser.openUrlInActiveTab(bm.url)
                 },
+                onOpenNewTab = { bm ->
+                    sheet = ""
+                    browser.openInNewTab(bm.url)
+                },
                 onRemove = { bm -> browser.removeBookmark(bm.url) },
                 onEdit = { oldUrl, title, url -> browser.editBookmark(oldUrl, title, url) },
                 onAdd = { title, url -> browser.addBookmark(title, url) },
@@ -899,6 +904,10 @@ fun AuroraApp(
                     sheet = ""
                     browser.openUrlInActiveTab(h.url)
                 },
+                onOpenNewTab = { h ->
+                    sheet = ""
+                    browser.openInNewTab(h.url)
+                },
                 onRemove = { h -> browser.removeHistoryEntry(h.url) },
                 onClear = { browser.clearHistory() },
                 onClearHour = { browser.clearHistoryLastHour() },
@@ -918,6 +927,10 @@ fun AuroraApp(
                 onOpen = { item ->
                     sheet = ""
                     browser.openUrlInActiveTab(item.url)
+                },
+                onOpenNewTab = { item ->
+                    sheet = ""
+                    browser.openInNewTab(item.url)
                 },
                 onRemove = { item -> browser.removeReading(item.url) },
                 onClearAll = {
