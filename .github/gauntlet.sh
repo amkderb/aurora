@@ -314,15 +314,15 @@ sleep 1
 # 4) Video page, typed straight into the address bar (replaces the old URL)
 tap_text "Address bar" contains || tap_xy $((W * 35 / 100)) 150
 sleep 1
-adb shell input text "w3schools.com/html/html5_video.asp" || true
+adb shell input text "cdn.jsdelivr.net/gh/amkderb/aurora-demo@main/test/video.html" || true
 sleep 1
 adb shell input keyevent 66 || true
 sleep 16
 kb_off
 shot 05-video-page 1
 dump_ui 05-video-page
-check "video page loaded" "HTML Video" "$OUT/05-video-page.xml"
-check "url replaced old address" "html5_video.asp" "$OUT/05-video-page.xml"
+check "video page loaded" "Aurora Video Test" "$OUT/05-video-page.xml"
+check "url replaced old address" "test/video.html" "$OUT/05-video-page.xml"
 check "reload button in address bar" "Reload page" "$OUT/05-video-page.xml"
 check "bookmark star in address bar" "Bookmark this page" "$OUT/05-video-page.xml"
 tap_text "Bookmark this page" exact || true
@@ -333,7 +333,7 @@ tap_text "Reload page" exact || true
 sleep 10
 kb_off
 dump_ui 05c-reloaded
-check "reload keeps the page" "HTML Video" "$OUT/05c-reloaded.xml"
+check "reload keeps the page" "Aurora Video Test" "$OUT/05c-reloaded.xml"
 
 # 5) Detect videos on the video page
 tap_nav 5
@@ -352,14 +352,14 @@ sleep 1
 tap_nav 5
 sleep 2
 dump_ui 06a-more-desktop
-check "site desktop row" "Desktop on w3schools.com" "$OUT/06a-more-desktop.xml"
-tap_text "Desktop on w3schools.com" contains || true
+check "site desktop row" "Desktop on cdn.jsdelivr.net" "$OUT/06a-more-desktop.xml"
+tap_text "Desktop on cdn.jsdelivr.net" contains || true
 sleep 5
 tap_nav 5
 sleep 2
 dump_ui 06a-more-desktop-on
 check "site desktop on" "Desktop layout here" "$OUT/06a-more-desktop-on.xml"
-tap_text "Desktop on w3schools.com" contains || true
+tap_text "Desktop on cdn.jsdelivr.net" contains || true
 sleep 10
 adb shell input keyevent 4 || true
 sleep 1
@@ -388,7 +388,7 @@ tap_nav 1
 sleep 8
 kb_off
 dump_ui 06d-forward
-check "forward returns to video page" "HTML Video" "$OUT/06d-forward.xml"
+check "forward returns to video page" "Aurora Video Test" "$OUT/06d-forward.xml"
 
 # 5d) Swipe from the left edge goes back; the forward button returns
 adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
@@ -404,7 +404,7 @@ tap_nav 1
 sleep 8
 kb_off
 dump_ui 06e-forward-again
-check "forward after swipe returns to video page" "HTML Video" "$OUT/06e-forward-again.xml"
+check "forward after swipe returns to video page" "Aurora Video Test" "$OUT/06e-forward-again.xml"
 
 # 5e) Search in bookmarks and history sheets
 tap_nav 5
@@ -456,11 +456,11 @@ sleep 2
 dump_ui 09-tabs-two
 check "tab count 2" "2 open" "$OUT/09-tabs-two.xml"
 check "tabs grid layout" "grid" "$OUT/09-tabs-two.xml"
-tap_text "HTML Video" contains || tap_text "html5_video.asp" contains || true
+tap_text "Aurora Video Test" contains || tap_text "test/video.html" contains || true
 sleep 3
 shot 10-back-on-tab 1
 dump_ui 10-back-on-tab
-check "switched back to tab 1" "html5_video.asp" "$OUT/10-back-on-tab.xml"
+check "switched back to tab 1" "test/video.html" "$OUT/10-back-on-tab.xml"
 
 # 7b) Close all tabs from the tabs sheet
 tap_nav 3
