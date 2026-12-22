@@ -35,7 +35,7 @@ object DefaultBrowser {
                 if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
                     rm.createRequestRoleIntent(RoleManager.ROLE_BROWSER)
                 } else {
-                    Intent(Settings.ACTION_DEFAULT_BROWSER_APP_SETTINGS)
+                    Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
                 }
             } else {
                 Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
