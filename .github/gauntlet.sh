@@ -271,7 +271,7 @@ check "ad block toggle" "Block ads + trackers" "$OUT/03-more.xml"
 check "more detect tile" "Detect videos" "$OUT/03-more.xml"
 check "more site ads row" "Ads on example.com" "$OUT/03-more.xml"
 check "more default browser row" "Default browser" "$OUT/03-more.xml"
-check "more default browser status" "Aurora isn't your default browser" "$OUT/03-more.xml"
+check "more default browser status" "Aurora isn't your default browser" "$OUT/03-more-bottom.xml"
 check "more copy link tile" "Copy link" "$OUT/03-more.xml"
 check "more read later tile" "Read later" "$OUT/03-more.xml"
 check "more reading list tile" "Reading list" "$OUT/03-more.xml"
@@ -324,20 +324,33 @@ check "settings add search engine button" "Add search engine" "$OUT/03f-settings
 tap_text "Engine name" contains || true
 sleep 1
 adb shell input text "Test" || true
-kb_off
 sleep 1
+adb shell input keyevent 4 || true
+sleep 2
+adb shell input swipe $((W / 2)) $((H * 70 / 100)) $((W / 2)) $((H * 35 / 100)) 300 || true
+sleep 1
+dump_ui 03f0-after-name
 tap_text "Engine URL" contains || true
 sleep 1
 adb shell input text "example.com/search?q=test" || true
-kb_off
 sleep 1
+adb shell input keyevent 4 || true
+sleep 2
+adb shell input swipe $((W / 2)) $((H * 70 / 100)) $((W / 2)) $((H * 35 / 100)) 300 || true
+sleep 1
+shot 03f-before-add 1
+dump_ui 03f-before-add
 tap_text "Add search engine" exact || true
 sleep 2
 shot 03f-custom-added 1
 dump_ui 03f-custom-added
 check "custom search engine added" "Test" "$OUT/03f-custom-added.xml"
 check "custom engine remove button" "Remove custom engine" "$OUT/03f-custom-added.xml"
+# scroll back up a little so the Import button is on screen, tap it, then leave Settings back to More
+adb shell input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 80 / 100)) 300 || true
+sleep 2
 tap_text "Import from Chrome" exact || true
+sleep 2
 sleep 3
 shot 03c-import-root 1
 dump_ui 03c-import-root
@@ -379,7 +392,7 @@ dump_ui 05c-reloaded
 check "reload keeps the page" "Aurora Video Test" "$OUT/05c-reloaded.xml"
 
 # Pull to refresh: swipe down from near the top of the page
-adb shell input swipe $((W / 2)) 520 $((W / 2)) 1500 400 || true
+adb shell input swipe $((W / 2)) 520 $((W / 2)) 1500 800 || true
 sleep 10
 kb_off
 dump_ui 05c2-pull-refresh
