@@ -245,7 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 2.0" "AURORA 2.0" "$OUT/01-home.xml"
+check "home version 2.1" "AURORA 2.1" "$OUT/01-home.xml"
 check "home private button" "Private" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
@@ -458,6 +458,7 @@ dump_ui 06a-more-desktop
 check "site desktop row" "Desktop on amkderb.github.io" "$OUT/06a-more-desktop.xml"
 check "more copy link tile" "Copy link" "$OUT/06a-more-desktop.xml"
 check "more read later tile" "Read later" "$OUT/06a-more-desktop.xml"
+check "more read later saved tick" "Read later ✓" "$OUT/06a-more-desktop.xml"
 check "more reading list tile" "Reading list" "$OUT/06a-more-desktop.xml"
 tap_text "Desktop on amkderb.github.io" contains || true
 sleep 6
@@ -632,6 +633,7 @@ sleep 2
 dump_ui 08b-suggest
 check "address search suggestion" "Search DuckDuckGo for" "$OUT/08b-suggest.xml"
 check "address suggestion hint" "Or enter a link" "$OUT/08b-suggest.xml"
+check "address clear button" "Clear address" "$OUT/08b-suggest.xml"
 # 2.0: the suggestion check just typed into the focused address bar, so the soft keyboard is up.
 # One BACK closes the keyboard (the emulator does not reliably report mInputShown), then the nav taps land.
 adb shell input keyevent 4 || true
@@ -699,7 +701,18 @@ dump_ui 11c-home-lower
 check "home reading card" "READ LATER" "$OUT/11c-home-lower.xml"
 check "home reading see all" "See reading list" "$OUT/11c-home-lower.xml"
 check "home clear recent button" "Clear recent" "$OUT/11c-home-lower.xml"
-adb shell input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 80 / 100)) 400 || true
+# 2.1: scroll down to the TOP SITES card at the bottom of home
+adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 25 / 100)) 400 || true
+sleep 2
+shot 11d-home-bottom 1
+dump_ui 11d-home-bottom
+check "home top sites card" "TOP SITES" "$OUT/11d-home-bottom.xml"
+check "home top sites host" "amkderb.github.io" "$OUT/11d-home-bottom.xml"
+check "home top sites visit count" "visit" "$OUT/11d-home-bottom.xml"
+# back to the top for the shortcuts editor
+adb shell input swipe $((W / 2)) $((H * 25 / 100)) $((W / 2)) $((H * 85 / 100)) 400 || true
+sleep 1
+adb shell input swipe $((W / 2)) $((H * 25 / 100)) $((W / 2)) $((H * 85 / 100)) 400 || true
 sleep 2
 tap_text "Edit shortcuts" exact || true
 sleep 2
@@ -708,6 +721,8 @@ dump_ui 11b-shortcuts
 check "shortcut editor opens" "Home shortcuts" "$OUT/11b-shortcuts.xml"
 check "shortcut editor add button" "Add shortcut" "$OUT/11b-shortcuts.xml"
 check "shortcut editor list item" "Scribd" "$OUT/11b-shortcuts.xml"
+check "shortcut move left button" "Move shortcut left" "$OUT/11b-shortcuts.xml"
+check "shortcut move right button" "Move shortcut right" "$OUT/11b-shortcuts.xml"
 adb shell input keyevent 4 || true
 sleep 2
 

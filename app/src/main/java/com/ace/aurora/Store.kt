@@ -52,7 +52,7 @@ class AuroraStore(private val ctx: Context) {
         loadDarkSites()
     }
 
-    fun updateSearchEngine(id: String) {
+    fun setSearchEngine(id: String) {
         searchEngine = id
         prefs.edit().putString("search_engine", id).apply()
     }
@@ -113,7 +113,7 @@ class AuroraStore(private val ctx: Context) {
 
     fun removeCustomEngine(name: String) {
         customEngines.removeAll { it.name == name }
-        if (searchEngine == "custom:$name") updateSearchEngine("duckduckgo")
+        if (searchEngine == "custom:$name") setSearchEngine("duckduckgo")
         saveCustomEngines()
     }
 
@@ -232,7 +232,7 @@ class AuroraStore(private val ctx: Context) {
     }
 
     // ---- private tab lock ----
-    fun updatePrivateLock(on: Boolean) {
+    fun setPrivateLock(on: Boolean) {
         privateLock = on
         prefs.edit().putBoolean("private_lock", on).apply()
     }
@@ -315,6 +315,16 @@ class AuroraStore(private val ctx: Context) {
             shortcuts.removeAt(index)
             saveShortcuts()
         }
+    }
+
+    @Synchronized
+    fun moveShortcut(index: Int, dir: Int) {
+        if (index < 0 || index >= shortcuts.size) return
+        val to = index + dir
+        if (to < 0 || to >= shortcuts.size) return
+        val item = shortcuts.removeAt(index)
+        shortcuts.add(to, item)
+        saveShortcuts()
     }
 
     // ---- session restore (open tabs, never private ones) ----
@@ -402,7 +412,7 @@ class AuroraStore(private val ctx: Context) {
                 saveReading()
             }
             val se = root.optString("searchEngine", "")
-            if (se.isNotBlank()) updateSearchEngine(se)
+            if (se.isNotBlank()) setSearchEngine(se)
             if (root.has("blockAds")) setBlockAds(root.optBoolean("blockAds", true))
             if (root.has("forceDark")) setForceDark(root.optBoolean("forceDark", false))
             if (root.has("desktop")) setDesktop(root.optBoolean("desktop", false))
@@ -467,8 +477,8 @@ class AuroraStore(private val ctx: Context) {
                     saveShortcuts()
                 }
             }
-            if (root.has("privateLock")) updatePrivateLock(root.optBoolean("privateLock", false))
-            if (root.has("httpsOnly")) updateHttpsOnly(root.optBoolean("httpsOnly", false))
+            if (root.has("privateLock")) setPrivateLock(root.optBoolean("privateLock", false))
+            if (root.has("httpsOnly")) setHttpsOnly(root.optBoolean("httpsOnly", false))
             "Backup restored"
         } catch (e: Throwable) {
             "Restore failed: ${e.message}"
@@ -506,7 +516,7 @@ class AuroraStore(private val ctx: Context) {
         prefs.edit().putBoolean("desktop", on).apply()
     }
 
-    fun updateHttpsOnly(on: Boolean) {
+    fun setHttpsOnly(on: Boolean) {
         httpsOnly = on
         prefs.edit().putBoolean("https_only", on).apply()
     }

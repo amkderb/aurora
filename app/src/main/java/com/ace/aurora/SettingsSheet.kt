@@ -390,7 +390,7 @@ fun SettingsSheet(
             Text("Add search engine", color = A.Emerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         Spacer(Modifier.height(12.dp))
-        FooterLine("Aurora 2.0 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 2.1 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

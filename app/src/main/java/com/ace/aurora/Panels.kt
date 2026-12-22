@@ -785,6 +785,7 @@ fun ShortcutsSheet(
     onAdd: (String, String) -> Boolean,
     onUpdate: (Int, String, String) -> Boolean,
     onRemove: (Int) -> Unit,
+    onMove: (Int, Int) -> Unit = { _, _ -> },
     onPinCurrent: () -> Boolean,
     onClose: () -> Unit
 ) {
@@ -813,6 +814,20 @@ fun ShortcutsSheet(
                 Column(Modifier.weight(1f)) {
                     Text(sc.label, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(sc.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Box(
+                    Modifier.size(26.dp).clip(CircleShape).semantics { contentDescription = "Move shortcut left" }
+                        .clickable { onMove(i, -1) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("\u2039", color = A.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    Modifier.size(26.dp).clip(CircleShape).semantics { contentDescription = "Move shortcut right" }
+                        .clickable { onMove(i, 1) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("\u203A", color = A.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(
                     "Edit",
@@ -955,6 +970,8 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
     var textSize by remember { mutableStateOf(17f) }
     var theme by remember { mutableStateOf(0) }
     var serif by remember { mutableStateOf(true) }
+    val words = article.text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+    val readMin = ((words + 199) / 200).coerceAtLeast(1)
     val bg = when (theme) {
         1 -> Color(0xFFF4ECD8)
         2 -> Color(0xFFFAFAF7)
@@ -990,9 +1007,10 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Reader mode", color = sub, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                if (article.site.isNotBlank()) {
-                    Text(article.site, color = sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text(
+                    (if (article.site.isNotBlank()) article.site + " \u00b7 " else "") + "$readMin min read",
+                    color = sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
             }
             Box(
                 Modifier.clip(RoundedCornerShape(12.dp)).background(chip).border(1.dp, line, RoundedCornerShape(12.dp))

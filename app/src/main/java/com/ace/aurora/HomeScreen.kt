@@ -66,6 +66,7 @@ fun HomeScreen(
     reading: List<ReadingItem> = emptyList(),
     onReading: (ReadingItem) -> Unit = {},
     onSeeReading: () -> Unit = {},
+    onTopSite: (TopSite) -> Unit = {},
     onPrivate: () -> Unit = {}
 ) {
     Box(
@@ -92,11 +93,16 @@ fun HomeScreen(
             if (recent.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 RecentRow(recent, onRecent, onClearRecent)
+                val top = topSitesFrom(recent)
+                if (top.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    TopSitesRow(top, onTopSite)
+                }
             }
             Spacer(Modifier.height(12.dp))
             StatsStrip(stats)
             Spacer(Modifier.height(12.dp))
-            FooterLine("AURORA 2.0 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            FooterLine("AURORA 2.1 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -367,6 +373,47 @@ fun ReadingRow(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onSeeAll
                     )
                     Text(item.url, color = A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun TopSitesRow(items: List<TopSite>, onOpen: (TopSite) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
+            .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("TOP SITES", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Most visited", color = A.Muted, fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(4.dp))
+        items.forEach { s ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(s) }
+                    .padding(vertical = 7.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(A.Emerald))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        s.host,
+                        color = A.Text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(s.title, color = A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    if (s.count == 1) "1 visit" else "${s.count} visits",
+                    color = A.Gold,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

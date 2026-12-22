@@ -37,6 +37,7 @@ fun MoreSheet(
     forceDark: Boolean,
     desktop: Boolean,
     bookmarked: Boolean,
+    inReadingList: Boolean = false,
     siteHost: String,
     siteBlocked: Boolean,
     siteDesktop: Boolean = false,
@@ -110,7 +111,7 @@ fun MoreSheet(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MoreTile("Copy link", Modifier.weight(1f), onClick = { onAction("copylink") }) { ShareIcon(A.Text, Modifier.size(20.dp)) }
-            MoreTile("Read later", Modifier.weight(1f), onClick = { onAction("readlater") }) { BookmarkIcon(A.Gold, Modifier.size(20.dp)) }
+            MoreTile(if (inReadingList) "Read later \u2713" else "Read later", Modifier.weight(1f), onClick = { onAction("readlater") }) { BookmarkIcon(A.Gold, Modifier.size(20.dp)) }
             MoreTile("Reading list", Modifier.weight(1f), onClick = { onAction("readinglist") }) { ReaderIcon(A.Text, Modifier.size(20.dp)) }
         }
         Spacer(Modifier.height(8.dp))
@@ -246,7 +247,7 @@ fun MoreSheet(
             }
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 2.0 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 2.1 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

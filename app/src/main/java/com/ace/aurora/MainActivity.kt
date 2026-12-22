@@ -437,6 +437,10 @@ fun AuroraApp(
                             dropAddressKeyboard()
                             sheet = "readinglist"
                         },
+                        onTopSite = { site ->
+                            dropAddressKeyboard()
+                            browser.openUrlInActiveTab(site.url)
+                        },
                         onPrivate = {
                             dropAddressKeyboard()
                             guardPrivate {
@@ -541,6 +545,7 @@ fun AuroraApp(
                 forceDark = browser.forceDarkOn,
                 desktop = browser.desktopDefault,
                 bookmarked = browser.isBookmarked(),
+                inReadingList = active != null && !active.isHome && browser.store.isInReadingList(active.url),
                 siteHost = if (active != null && !active.isHome) browser.hostOf(active.url) else "",
                 siteBlocked = if (active != null && !active.isHome) browser.siteAdsBlocked(browser.hostOf(active.url)) else false,
                 siteDesktop = if (active != null && !active.isHome) browser.siteDesktopOn(browser.hostOf(active.url)) else false,
@@ -853,6 +858,7 @@ fun AuroraApp(
                     browser.removeShortcut(i)
                     tip("Shortcut removed")
                 },
+                onMove = { i, d -> browser.moveShortcut(i, d) },
                 onPinCurrent = {
                     val ok = browser.pinCurrentToHome()
                     if (!ok) tip("Open a page first")

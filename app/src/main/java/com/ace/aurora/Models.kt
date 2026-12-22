@@ -32,6 +32,24 @@ class TabState(val id: String, val isPrivate: Boolean) {
 data class HistoryEntry(val url: String, val title: String, val time: Long)
 data class Bookmark(val url: String, val title: String, val time: Long)
 data class ReadingItem(val url: String, val title: String, val time: Long)
+data class TopSite(val host: String, val count: Int, val title: String, val url: String, val time: Long)
+
+/** Most visited sites from the history list: one row per host, most visits first. */
+fun topSitesFrom(history: List<HistoryEntry>, limit: Int = 4): List<TopSite> {
+    val byHost = LinkedHashMap<String, MutableList<HistoryEntry>>()
+    for (h in history) {
+        val host = try {
+            (android.net.Uri.parse(h.url).host ?: "").removePrefix("www.")
+        } catch (_: Throwable) {
+            ""
+        }
+        if (host.isBlank()) continue
+        byHost.getOrPut(host) { mutableListOf() }.add(h)
+    }
+    return byHost.map { (host, list) ->
+        TopSite(host, list.size, list.first().title.ifBlank { host }, list.first().url, list.first().time)
+    }.sortedWith(compareByDescending<TopSite> { it.count }.thenByDescending { it.time }).take(limit)
+}
 
 class DownloadEntry(
     val id: String,

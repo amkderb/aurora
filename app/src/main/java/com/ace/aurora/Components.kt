@@ -166,6 +166,18 @@ fun AddressBar(
                         }
                 )
             }
+            if (focused && field.text.isNotEmpty()) {
+                Spacer(Modifier.width(2.dp))
+                Box(
+                    Modifier.size(24.dp).clip(CircleShape).clickable {
+                        field = TextFieldValue("")
+                        onTextChange("")
+                    }.semantics { contentDescription = "Clear address" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("\u2715", color = A.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             if (address.isNotBlank()) {
                 Spacer(Modifier.width(4.dp))
                 Box(

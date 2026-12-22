@@ -640,9 +640,9 @@ class AuroraBrowser(private val app: Context) {
         return "https://" + rest
     }
 
-    fun setHttpsOnly(on: Boolean) = store.updateHttpsOnly(on)
+    fun setHttpsOnly(on: Boolean) = store.setHttpsOnly(on)
 
-    fun toggleHttpsOnly() = store.updateHttpsOnly(!store.httpsOnly)
+    fun toggleHttpsOnly() = store.setHttpsOnly(!store.httpsOnly)
 
     /** Clears cookies and site storage for every host, like a browser's Clear browsing data. */
     fun clearCookiesAndSiteData(): String {
@@ -975,6 +975,7 @@ class AuroraBrowser(private val app: Context) {
     fun addShortcut(label: String, url: String): Boolean = store.addShortcut(label, url)
     fun updateShortcut(index: Int, label: String, url: String): Boolean = store.updateShortcut(index, label, url)
     fun removeShortcut(index: Int) = store.removeShortcut(index)
+    fun moveShortcut(index: Int, dir: Int) = store.moveShortcut(index, dir)
     fun pinCurrentToHome(): Boolean {
         val tab = activeTab ?: return false
         if (tab.isHome || !tab.url.startsWith("http")) return false
@@ -983,7 +984,7 @@ class AuroraBrowser(private val app: Context) {
         return ok
     }
 
-    fun setPrivateLock(on: Boolean) = store.updatePrivateLock(on)
+    fun setPrivateLock(on: Boolean) = store.setPrivateLock(on)
 
     fun toggleForceDark() {
         forceDarkOn = !forceDarkOn
@@ -1111,7 +1112,7 @@ class AuroraBrowser(private val app: Context) {
     }
 
     fun setSearchEngine(id: String) {
-        store.updateSearchEngine(id)
+        store.setSearchEngine(id)
         tip("Search engine: " + store.engineLabel(id))
     }
 
