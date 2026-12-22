@@ -41,9 +41,14 @@ fun SettingsSheet(
     engine: String,
     historyCount: Int,
     hasBackup: Boolean,
+    lastImport: String,
+    importBusy: Boolean,
     onEngine: (String) -> Unit,
     onExport: () -> Unit,
     onRestore: () -> Unit,
+    onImportRoot: () -> Unit,
+    onPickBookmarks: () -> Unit,
+    onPickHistory: () -> Unit,
     onClearHistory: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -109,6 +114,45 @@ fun SettingsSheet(
             fontSize = 11.sp
         )
         Spacer(Modifier.height(18.dp))
+        Text("IMPORT FROM CHROME", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Emerald)
+                .clickable(enabled = !importBusy) { onImportRoot() }.padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(if (importBusy) "Importing from Chrome..." else "Import from Chrome", color = A.EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                    .clickable(enabled = !importBusy) { onPickBookmarks() }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Bookmarks.html", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                    .clickable(enabled = !importBusy) { onPickHistory() }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("History.json", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "With root, Aurora reads Chrome's own bookmarks and history straight from the phone. Without root, export bookmarks.html from Chrome or History.json from Google Takeout and pick the file.",
+            color = A.Muted,
+            fontSize = 11.sp
+        )
+        if (lastImport.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(lastImport, color = A.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(18.dp))
         Text("DATA", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Box(
@@ -119,7 +163,7 @@ fun SettingsSheet(
             Text("Clear history ($historyCount pages)", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
         Spacer(Modifier.height(12.dp))
-        FooterLine("Aurora 1.1 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 1.2 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

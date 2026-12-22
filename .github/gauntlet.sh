@@ -184,6 +184,7 @@ check "more sheet" "Block ads + trackers" "$OUT/03-more.xml"
 check "ad block toggle" "Block ads + trackers" "$OUT/03-more.xml"
 check "more detect tile" "Detect videos" "$OUT/03-more.xml"
 check "more site ads row" "Ads on example.com" "$OUT/03-more.xml"
+check "more import chrome row" "Import from Chrome" "$OUT/03-more.xml"
 tap_text "Settings" exact || true
 sleep 2
 shot 03b-settings 1
@@ -191,6 +192,13 @@ dump_ui 03b-settings
 check "settings sheet search engine" "SEARCH ENGINE" "$OUT/03b-settings.xml"
 check "settings export backup" "Export backup" "$OUT/03b-settings.xml"
 check "settings restore backup" "Restore backup" "$OUT/03b-settings.xml"
+check "settings import chrome" "Import from Chrome" "$OUT/03b-settings.xml"
+check "settings import bookmarks file" "Bookmarks.html" "$OUT/03b-settings.xml"
+check "settings import history file" "History.json" "$OUT/03b-settings.xml"
+tap_text "Import from Chrome" exact || true
+sleep 3
+shot 03c-import-root 1
+dump_ui 03c-import-root
 adb shell input keyevent 4 || true
 sleep 2
 
@@ -214,7 +222,8 @@ sleep 16
 kb_off
 shot 05-video-page 1
 dump_ui 05-video-page
-check "video page loaded" "HTML5 Video" "$OUT/05-video-page.xml"
+check "video page loaded" "HTML Video" "$OUT/05-video-page.xml"
+check "url replaced old address" "html5_video.asp" "$OUT/05-video-page.xml"
 
 # 5) Detect videos on the video page
 tap_nav 5
@@ -241,16 +250,16 @@ shot 08-newtab 1
 dump_ui 08-newtab
 check "new tab opens home" "AURORA" "$OUT/08-newtab.xml"
 
-# 7) Back to the tabs list: two open, then switch to the first tab
+# 7) Back to the tabs list: two open, then switch to the video tab
 tap_nav 3
 sleep 2
 dump_ui 09-tabs-two
 check "tab count 2" "2 open" "$OUT/09-tabs-two.xml"
-tap_text "https://example.com/" contains || true
+tap_text "HTML Video" contains || tap_text "html5_video.asp" contains || true
 sleep 3
 shot 10-back-on-tab 1
 dump_ui 10-back-on-tab
-check "switched back to tab 1" "Example Domain" "$OUT/10-back-on-tab.xml"
+check "switched back to tab 1" "html5_video.asp" "$OUT/10-back-on-tab.xml"
 
 # 8) Home button
 tap_nav 2

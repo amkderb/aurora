@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 1.1 (versionCode 3)
+- Package: `com.ace.aurora`, version 1.2 (versionCode 4)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,3 +38,10 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 1.2
+
+- Import from Chrome (Settings > Import from Chrome, and a More sheet shortcut): with root (superuser granted to Aurora) it reads Chrome's own `Bookmarks` JSON and `History` SQLite database straight from `/data/data/com.android.chrome/app_chrome/Default` via `su -c cat`, parses them in the app cache and merges them into Aurora's bookmarks and history; the root path is optional and fails safely with a clear message when there is no root
+- Without root: pick a `bookmarks.html` export from Chrome (Netscape bookmark HTML, ADD_DATE parsed) or a Google Takeout `History.json` (`Browser History` array with `time_usec`) from Downloads through the Android file picker
+- Shows how many bookmarks and history pages were imported (and how many were already in Aurora) in the sheet and as a toast
+- History keeps up to 1000 pages now

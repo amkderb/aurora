@@ -735,6 +735,53 @@ class AuroraBrowser(private val app: Context) {
         return msg
     }
 
+    // ---- import from Chrome ----
+    suspend fun importFromChromeRoot(): String {
+        val res = withContext(Dispatchers.IO) { ChromeImport.readFromRoot(app) }
+        if (!res.ok) return res.message
+        val counts = store.mergeImported(res.bookmarks, res.history)
+        if (counts.total == 0 && counts.skipped == 0) return "Chrome had no bookmarks or history to import"
+        val msg = counts.summary("Chrome")
+        store.setLastImport(msg)
+        return msg
+    }
+
+    suspend fun importFromFile(uri: android.net.Uri): String {
+        val text = withContext(Dispatchers.IO) {
+            try {
+                app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+            } catch (_: Throwable) {
+                ""
+            }
+        }
+        if (text.isBlank()) return "Could not read that file"
+        val t = text.trim()
+        var bookmarks: List<Bookmark> = emptyList()
+        var history: List<HistoryEntry> = emptyList()
+        var source = "file"
+        if (t.startsWith("{")) {
+            if (t.contains("Browser History")) {
+                history = ChromeImport.parseTakeoutHistoryJson(t)
+                source = "History.json"
+            } else {
+                bookmarks = ChromeImport.parseChromeBookmarksJson(t)
+                source = "Chrome bookmarks"
+            }
+        } else {
+            bookmarks = ChromeImport.parseBookmarksHtml(t)
+            source = "bookmarks.html"
+        }
+        if (bookmarks.isEmpty() && history.isEmpty()) {
+            return if (source == "History.json") "No history found in that file"
+            else if (source == "Chrome bookmarks") "No bookmarks found in that file"
+            else "No bookmarks found in that file (is it a bookmarks.html export?)"
+        }
+        val counts = store.mergeImported(bookmarks, history)
+        val msg = counts.summary(source)
+        store.setLastImport(msg)
+        return msg
+    }
+
     // ---- bookmarks / history ----
     fun toggleBookmark(): Boolean {
         val tab = activeTab ?: return false

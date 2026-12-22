@@ -5,7 +5,9 @@ import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -89,6 +91,19 @@ fun AuroraApp() {
     var findOpen by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
     var findInfo by remember { mutableStateOf<FindInfo?>(null) }
+    var importMsg by remember { mutableStateOf(browser.store.lastImport()) }
+    var importBusy by remember { mutableStateOf(false) }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            importBusy = true
+            scope.launch {
+                val msg = browser.importFromFile(uri)
+                importBusy = false
+                importMsg = msg
+                tip(msg)
+            }
+        }
+    }
 
     fun tip(msg: String) {
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
@@ -446,9 +461,28 @@ fun AuroraApp() {
                 engine = browser.store.searchEngine,
                 historyCount = browser.store.history.size,
                 hasBackup = browser.hasBackup(),
+                lastImport = importMsg,
+                importBusy = importBusy,
                 onEngine = { id -> browser.setSearchEngine(id) },
                 onExport = { scope.launch { tip(browser.exportBackup()) } },
                 onRestore = { tip(browser.restoreBackup()) },
+                onImportRoot = {
+                    if (!importBusy) {
+                        importBusy = true
+                        scope.launch {
+                            val msg = browser.importFromChromeRoot()
+                            importBusy = false
+                            importMsg = msg
+                            tip(msg)
+                        }
+                    }
+                },
+                onPickBookmarks = {
+                    try { importPicker.launch(arrayOf("text/html", "application/json", "*/*")) } catch (_: Throwable) {}
+                },
+                onPickHistory = {
+                    try { importPicker.launch(arrayOf("application/json", "*/*")) } catch (_: Throwable) {}
+                },
                 onClearHistory = {
                     browser.clearHistory()
                     tip("History cleared")

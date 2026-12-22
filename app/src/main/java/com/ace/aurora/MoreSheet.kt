@@ -141,7 +141,22 @@ fun MoreSheet(
             }
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 1.1 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                .clickable { onOpenSettings() }.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GlobeIcon(A.Gold, Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Import from Chrome", color = A.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Bookmarks and history from Chrome, or export files", color = A.Muted, fontSize = 11.sp)
+            }
+            Text("\u203A", color = A.Muted, fontSize = 18.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        FooterLine("Aurora 1.2 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

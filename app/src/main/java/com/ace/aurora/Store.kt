@@ -7,6 +7,10 @@ import org.json.JSONObject
 import java.io.File
 
 class AuroraStore(private val ctx: Context) {
+    companion object {
+        const val HISTORY_LIMIT = 1000
+    }
+
     val history = mutableStateListOf<HistoryEntry>()
     val bookmarks = mutableStateListOf<Bookmark>()
     val downloads = mutableStateListOf<DownloadEntry>()
@@ -175,7 +179,7 @@ class AuroraStore(private val ctx: Context) {
         val cleanTitle = title.trim().take(140)
         history.removeAll { it.url == url }
         history.add(0, HistoryEntry(url, cleanTitle, System.currentTimeMillis()))
-        while (history.size > 300) history.removeAt(history.size - 1)
+        while (history.size > HISTORY_LIMIT) history.removeAt(history.size - 1)
         saveHistory()
     }
 
@@ -334,4 +338,65 @@ class AuroraStore(private val ctx: Context) {
             downloads.addAll(out)
         } catch (_: Throwable) {}
     }
+
+    // ---- Chrome import ----
+    @Synchronized
+    fun mergeImported(bookmarksIn: List<Bookmark>, historyIn: List<HistoryEntry>): ImportCounts {
+        var bmAdded = 0
+        var bmSkipped = 0
+        val knownBm = bookmarks.map { it.url }.toHashSet()
+        val newBm = ArrayList<Bookmark>()
+        for (b in bookmarksIn) {
+            val url = b.url.trim()
+            if (url.isBlank()) continue
+            if (url in knownBm) {
+                bmSkipped++
+                continue
+            }
+            knownBm.add(url)
+            newBm.add(Bookmark(url, b.title.trim().take(140), b.time))
+            bmAdded++
+        }
+        if (newBm.isNotEmpty()) {
+            val all = ArrayList<Bookmark>(bookmarks)
+            all.addAll(newBm)
+            all.sortWith(compareByDescending<Bookmark> { it.time })
+            bookmarks.clear()
+            bookmarks.addAll(all)
+            saveBookmarks()
+        }
+
+        var hAdded = 0
+        var hSkipped = 0
+        val byUrl = LinkedHashMap<String, HistoryEntry>()
+        ArrayList(history).forEach { byUrl[it.url] = it }
+        for (h in historyIn) {
+            val url = h.url.trim()
+            if (url.isBlank()) continue
+            val old = byUrl[url]
+            if (old != null) {
+                hSkipped++
+                if (h.time > old.time) {
+                    byUrl[url] = HistoryEntry(url, h.title.trim().ifBlank { old.title }.take(140), h.time)
+                }
+            } else {
+                byUrl[url] = HistoryEntry(url, h.title.trim().take(140), h.time)
+                hAdded++
+            }
+        }
+        if (hAdded > 0 || hSkipped > 0) {
+            val all = ArrayList(byUrl.values)
+            all.sortWith(compareByDescending<HistoryEntry> { it.time })
+            history.clear()
+            history.addAll(all.take(HISTORY_LIMIT))
+            saveHistory()
+        }
+        return ImportCounts(bmAdded, bmSkipped, hAdded, hSkipped)
+    }
+
+    fun setLastImport(msg: String) {
+        prefs.edit().putString("last_import", msg).apply()
+    }
+
+    fun lastImport(): String = prefs.getString("last_import", "") ?: ""
 }
