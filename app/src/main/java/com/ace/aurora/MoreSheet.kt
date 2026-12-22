@@ -39,10 +39,12 @@ fun MoreSheet(
     bookmarked: Boolean,
     siteHost: String,
     siteBlocked: Boolean,
+    siteDesktop: Boolean = false,
     isDefaultBrowser: Boolean,
     onSetDefaultBrowser: () -> Unit,
     onToggleAds: () -> Unit,
     onToggleSiteAds: () -> Unit,
+    onToggleSiteDesktop: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onAction: (String) -> Unit,
     onClose: () -> Unit
@@ -140,6 +142,23 @@ fun MoreSheet(
                         Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (siteBlocked) A.EmeraldDeep else A.Muted))
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().clickable { onToggleSiteDesktop() }, verticalAlignment = Alignment.CenterVertically) {
+                    DesktopIcon(A.Gold, Modifier.size(16.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Desktop on $siteHost", color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (siteDesktop) "Desktop layout here" else "Mobile layout here", color = A.Muted, fontSize = 11.sp)
+                    }
+                    Text(if (siteDesktop) "ON" else "OFF", color = if (siteDesktop) A.Emerald else A.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        Modifier.width(44.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (siteDesktop) A.Emerald else Color(0xFF283446)),
+                        contentAlignment = if (siteDesktop) Alignment.CenterEnd else Alignment.CenterStart
+                    ) {
+                        Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (siteDesktop) A.EmeraldDeep else A.Muted))
+                    }
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -177,7 +196,7 @@ fun MoreSheet(
             Text("\u203A", color = A.Muted, fontSize = 18.sp)
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 1.4 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 1.5 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

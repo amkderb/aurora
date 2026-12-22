@@ -1,7 +1,12 @@
 package com.ace.aurora
 
 import androidx.activity.compose.BackHandler
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
@@ -66,6 +71,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         pendingUrl.value = viewUrl(intent)
         defaultBrowser.value = DefaultBrowser.isDefault(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1002)
+                }
+            } catch (_: Throwable) {
+            }
+        }
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 AuroraApp(
@@ -149,6 +162,34 @@ fun AuroraApp(
     var findInfo by remember { mutableStateOf<FindInfo?>(null) }
     fun tip(msg: String) {
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    val keyguard = remember { ctx.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager }
+    val deviceSecure = remember { try { keyguard.isDeviceSecure } catch (_: Throwable) { false } }
+    var pendingPrivate by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val confirmCredential = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val act = pendingPrivate
+        pendingPrivate = null
+        if (res.resultCode == Activity.RESULT_OK && act != null) act() else if (act != null) tip("Private tabs are locked")
+    }
+    fun guardPrivate(then: () -> Unit) {
+        val locked = browser.store.privateLock
+        if (locked && deviceSecure) {
+            val i = keyguard.createConfirmDeviceCredentialIntent("Private tabs", "Confirm your screen lock to open private tabs")
+            if (i != null) {
+                pendingPrivate = then
+                try {
+                    confirmCredential.launch(i)
+                    return
+                } catch (_: Throwable) {
+                    pendingPrivate = null
+                }
+            }
+        }
+        then()
+    }
+    fun pickTab(tab: TabState) {
+        if (tab.isPrivate && tab.id != browser.activeId) guardPrivate { browser.selectTab(tab) } else browser.selectTab(tab)
     }
 
     var importMsg by remember { mutableStateOf(browser.store.lastImport()) }
@@ -308,8 +349,9 @@ fun AuroraApp(
                     },
                     update = { gv ->
                         browser.attachView(gv)
-                        gv.setOnTouchListener { _, _ ->
+                        gv.setOnTouchListener { _, ev ->
                             dropAddressKeyboard()
+                            browser.handleTouch(ev)
                             false
                         }
                         val tab = browser.activeTab
@@ -337,6 +379,7 @@ fun AuroraApp(
                             lastTitle = browser.store.history.firstOrNull()?.title ?: ""
                         ),
                         recent = browser.store.history,
+                        shortcuts = browser.store.shortcuts.toList(),
                         onRecent = { h ->
                             dropAddressKeyboard()
                             browser.openUrlInActiveTab(h.url)
@@ -346,13 +389,13 @@ fun AuroraApp(
                             val last = browser.store.history.firstOrNull()?.url ?: "https://m.youtube.com"
                             browser.openUrlInActiveTab(last)
                         },
-                        onShortcut = { name ->
+                        onShortcut = { sc ->
                             dropAddressKeyboard()
-                            browser.openUrlInActiveTab(shortcutUrl(name))
+                            browser.openUrlInActiveTab(sc.url)
                         },
-                        onPill = { name ->
+                        onEditShortcuts = {
                             dropAddressKeyboard()
-                            browser.openUrlInActiveTab(shortcutUrl(name))
+                            sheet = "shortcuts"
                         }
                     )
                 }
@@ -360,7 +403,7 @@ fun AuroraApp(
             PageTabs(
                 tabs = browser.tabs,
                 activeId = browser.activeId,
-                onPick = { browser.selectTab(it) },
+                onPick = { pickTab(it) },
                 onClose = { browser.closeTab(it) },
                 onNew = { browser.newTab() }
             )
@@ -405,7 +448,7 @@ fun AuroraApp(
                     },
                     onOpenPrivate = {
                         browser.linkMenu = null
-                        browser.newTab(target.url, private = true)
+                        guardPrivate { browser.newTab(target.url, private = true) }
                     },
                     onCopy = {
                         browser.linkMenu = null
@@ -414,6 +457,16 @@ fun AuroraApp(
                     onShare = {
                         browser.linkMenu = null
                         browser.shareLink(target.url)
+                    },
+                    showBookworm = browser.isBookFile(target.url),
+                    showSonar = target.kind == "media" || browser.isMediaFile(target.url),
+                    onBookworm = {
+                        browser.linkMenu = null
+                        browser.openInBookworm(target.url)
+                    },
+                    onSonar = {
+                        browser.linkMenu = null
+                        browser.sendToSonar(target.url)
                     },
                     onClose = { browser.linkMenu = null }
                 )
@@ -434,11 +487,15 @@ fun AuroraApp(
                 bookmarked = browser.isBookmarked(),
                 siteHost = if (active != null && !active.isHome) browser.hostOf(active.url) else "",
                 siteBlocked = if (active != null && !active.isHome) browser.siteAdsBlocked(browser.hostOf(active.url)) else false,
+                siteDesktop = if (active != null && !active.isHome) browser.siteDesktopOn(browser.hostOf(active.url)) else false,
                 isDefaultBrowser = isDefaultBrowser,
                 onSetDefaultBrowser = { sheet = ""; onSetDefaultBrowser() },
                 onToggleAds = { browser.setBlockAds(!browser.blockAdsOn) },
                 onToggleSiteAds = {
                     if (active != null && !active.isHome) browser.toggleSiteAds(browser.hostOf(active.url))
+                },
+                onToggleSiteDesktop = {
+                    if (active != null && !active.isHome) browser.toggleSiteDesktop(browser.hostOf(active.url))
                 },
                 onOpenSettings = { sheet = "settings" },
                 onClose = { sheet = "" },
@@ -446,8 +503,10 @@ fun AuroraApp(
                     when (id) {
                         "incognito" -> {
                             sheet = ""
-                            browser.newTab(private = true)
-                            tip("Private tab - nothing is saved")
+                            guardPrivate {
+                                browser.newTab(private = true)
+                                tip("Private tab - nothing is saved")
+                            }
                         }
                         "downloads" -> sheet = "downloads"
                         "bookmarks" -> sheet = "bookmarks"
@@ -549,14 +608,20 @@ fun AuroraApp(
                 tabs = browser.tabs,
                 activeId = browser.activeId,
                 closedCount = browser.closedTabs.size,
-                onPick = { browser.selectTab(it); sheet = "" },
+                onPick = {
+                    pickTab(it)
+                    sheet = ""
+                },
                 onCloseTab = { browser.closeTab(it) },
                 onReopenClosed = {
                     browser.reopenClosedTab()
                     sheet = ""
                 },
                 onNewTab = { browser.newTab(); sheet = "" },
-                onNewPrivate = { browser.newTab(private = true); sheet = "" },
+                onNewPrivate = {
+                    sheet = ""
+                    guardPrivate { browser.newTab(private = true) }
+                },
                 onCloseAll = {
                     browser.closeAllTabs()
                     sheet = ""
@@ -578,6 +643,20 @@ fun AuroraApp(
                 lastImport = importMsg,
                 importBusy = importBusy,
                 isDefaultBrowser = isDefaultBrowser,
+                privateLock = browser.store.privateLock,
+                deviceSecure = deviceSecure,
+                onTogglePrivateLock = {
+                    if (!browser.store.privateLock && !deviceSecure) {
+                        tip("Set a phone screen lock first")
+                    } else {
+                        browser.setPrivateLock(!browser.store.privateLock)
+                        tip(if (browser.store.privateLock) "Private tabs are locked" else "Private tab lock off")
+                    }
+                },
+                onTestNotification = {
+                    DownloadNotify.done(ctx, 9001, "aurora-test.pdf", "Downloads/Aurora")
+                    tip("Test notification sent")
+                },
                 onSetDefaultBrowser = { onSetDefaultBrowser() },
                 onEngine = { id -> browser.setSearchEngine(id) },
                 onExport = { scope.launch { tip(browser.exportBackup()) } },
@@ -634,6 +713,38 @@ fun AuroraApp(
                     browser.openUrlInActiveTab(bm.url)
                 },
                 onRemove = { bm -> browser.removeBookmark(bm.url) },
+                onClose = { sheet = "" }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = sheet == "shortcuts",
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            ShortcutsSheet(
+                shortcuts = browser.store.shortcuts.toList(),
+                currentUrl = if (active != null && !active.isHome && active.url.startsWith("http")) active.url else "",
+                onAdd = { label, url ->
+                    val ok = browser.addShortcut(label, url)
+                    tip(if (ok) "Shortcut added" else "Enter a link first")
+                    ok
+                },
+                onUpdate = { i, label, url ->
+                    val ok = browser.updateShortcut(i, label, url)
+                    tip(if (ok) "Shortcut saved" else "Enter a link first")
+                    ok
+                },
+                onRemove = { i ->
+                    browser.removeShortcut(i)
+                    tip("Shortcut removed")
+                },
+                onPinCurrent = {
+                    val ok = browser.pinCurrentToHome()
+                    if (!ok) tip("Open a page first")
+                    ok
+                },
                 onClose = { sheet = "" }
             )
         }

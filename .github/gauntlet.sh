@@ -5,11 +5,14 @@ OUT=gauntlet
 APK=gauntlet-apk/aurora.apk
 PKG=com.ace.aurora
 
+# Every adb call gets a time limit so one stuck command can never hang the run.
+adb() { timeout "${ADB_TIMEOUT:-45}" command adb "$@"; }
+
 mkdir -p "$OUT"
-adb wait-for-device
+ADB_TIMEOUT=90 adb wait-for-device
 adb shell input keyevent 82 || true
 adb shell settings put global hide_error_dialogs 1 || true
-adb install -r "$APK" > "$OUT/install.txt" 2>&1 || { cat "$OUT/install.txt"; exit 1; }
+ADB_TIMEOUT=300 adb install -r "$APK" > "$OUT/install.txt" 2>&1 || { cat "$OUT/install.txt"; exit 1; }
 adb logcat -c || true
 
 SIZE=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1)
@@ -27,13 +30,22 @@ launch() {
 
 shot() {
   sleep "$2"
-  adb exec-out screencap -p > "$OUT/$1.png" || true
+  adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true
+  if [ ! -s "$OUT/$1.png" ]; then
+    sleep 2
+    adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true
+  fi
   echo "shot $1"
 }
 
 dump_ui() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1 || true
+  if [ ! -s "$OUT/$1.xml" ]; then
+    sleep 2
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1 || true
+  fi
 }
 
 kb_shown() {
@@ -135,6 +147,22 @@ try:
     root = ET.parse(path).getroot()
 except Exception:
     print(''); sys.exit(0)
+holder_top = None
+web_top = None
+for n in root.iter('node'):
+    c = n.get('class') or ''
+    m = re.match(r'\[(-?\d+),(-?\d+)\]', n.get('bounds') or '')
+    if not m:
+        continue
+    if 'ViewFactoryHolder' in c and holder_top is None:
+        holder_top = int(m.group(2))
+    if 'WebView' in c and web_top is None:
+        web_top = int(m.group(2))
+# Gecko's accessibility tree sometimes reports coordinates relative to the
+# web view (top 0) instead of the screen (top = holder top); add the offset then.
+offset = 0
+if holder_top is not None and web_top is not None and web_top == 0 and holder_top > 0:
+    offset = holder_top
 cands = []
 for n in root.iter('node'):
     txt = (n.get('text') or '').strip()
@@ -151,7 +179,7 @@ for n in root.iter('node'):
     area = (x2 - x1) * (y2 - y1)
     if area > W * H * 0.25:
         continue
-    cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+    cx, cy = (x1 + x2) // 2, (y1 + y2) // 2 + offset
     if 0 <= cx < W and 300 < cy < H - 300:
         cands.append((area, cx, cy))
 cands.sort()
@@ -250,6 +278,12 @@ check "settings import history file" "History.json" "$OUT/03b-settings.xml"
 check "settings default browser section" "DEFAULT BROWSER" "$OUT/03b-settings.xml"
 check "settings default browser status off" "Aurora isn't your default browser" "$OUT/03b-settings.xml"
 check "settings default browser button" "Make Aurora default browser" "$OUT/03b-settings.xml"
+check "settings private lock row" "Lock private tabs" "$OUT/03b-settings.xml"
+check "settings test notification row" "Test notification" "$OUT/03b-settings.xml"
+tap_text "Test notification" exact || true
+sleep 2
+adb shell dumpsys notification --noredact 2>/dev/null | tr -d '\r' > "$OUT/notif.txt" || true
+if grep -q "aurora_downloads" "$OUT/notif.txt" || grep -q "Download complete" "$OUT/notif.txt"; then echo "download notification posted: YES" >> "$OUT/checks.txt"; else echo "download notification posted: NO" >> "$OUT/checks.txt"; fi
 tap_text "Make Aurora default browser" exact || true
 sleep 3
 shot 03d-default-dialog 1
@@ -314,6 +348,22 @@ check "detect open button" "Open" "$OUT/06-detect-videos.xml"
 tap_text "Close" exact || adb shell input keyevent 4 || true
 sleep 1
 
+# 4b) Per-site desktop layout toggle
+tap_nav 5
+sleep 2
+dump_ui 06a-more-desktop
+check "site desktop row" "Desktop on w3schools.com" "$OUT/06a-more-desktop.xml"
+tap_text "Desktop on w3schools.com" contains || true
+sleep 5
+tap_nav 5
+sleep 2
+dump_ui 06a-more-desktop-on
+check "site desktop on" "Desktop layout here" "$OUT/06a-more-desktop-on.xml"
+tap_text "Desktop on w3schools.com" contains || true
+sleep 10
+adb shell input keyevent 4 || true
+sleep 1
+
 # 5b) Long-press a link opens the link menu
 dump_ui 06b-before-longpress
 long_press_link "$OUT/06b-before-longpress.xml" || true
@@ -340,6 +390,54 @@ kb_off
 dump_ui 06d-forward
 check "forward returns to video page" "HTML Video" "$OUT/06d-forward.xml"
 
+# 5d) Swipe from the left edge goes back; the forward button returns
+adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
+adb shell cmd overlay disable com.android.internal.systemui.navbar.gestural || true
+sleep 2
+adb shell input swipe 20 1100 760 1100 300 || true
+sleep 10
+kb_off
+shot 06e-swipe-back 1
+dump_ui 06e-swipe-back
+check "swipe back goes to previous page" "Example Domain" "$OUT/06e-swipe-back.xml"
+tap_nav 1
+sleep 8
+kb_off
+dump_ui 06e-forward-again
+check "forward after swipe returns to video page" "HTML Video" "$OUT/06e-forward-again.xml"
+
+# 5e) Search in bookmarks and history sheets
+tap_nav 5
+sleep 2
+tap_text "Bookmarks" exact || true
+sleep 2
+dump_ui 06f-bookmarks
+check "bookmarks search field" "Search bookmarks" "$OUT/06f-bookmarks.xml"
+tap_text "Search bookmarks" contains || true
+sleep 1
+adb shell input text "zzzz" || true
+sleep 1
+dump_ui 06f-bookmarks-search
+check "bookmarks search filters" "No matching bookmarks" "$OUT/06f-bookmarks-search.xml"
+kb_off
+tap_text "Close sheet" exact || adb shell input keyevent 4 || true
+sleep 2
+tap_nav 5
+sleep 2
+tap_text "History" exact || true
+sleep 2
+dump_ui 06g-history
+check "history search field" "Search history" "$OUT/06g-history.xml"
+tap_text "Search history" contains || true
+sleep 1
+adb shell input text "zzzz" || true
+sleep 1
+dump_ui 06g-history-search
+check "history search filters" "No matching history" "$OUT/06g-history-search.xml"
+kb_off
+tap_text "Close sheet" exact || adb shell input keyevent 4 || true
+sleep 2
+
 # 6) Tabs sheet + new tab
 tap_nav 3
 sleep 2
@@ -357,6 +455,7 @@ tap_nav 3
 sleep 2
 dump_ui 09-tabs-two
 check "tab count 2" "2 open" "$OUT/09-tabs-two.xml"
+check "tabs grid layout" "grid" "$OUT/09-tabs-two.xml"
 tap_text "HTML Video" contains || tap_text "html5_video.asp" contains || true
 sleep 3
 shot 10-back-on-tab 1
@@ -380,6 +479,16 @@ sleep 2
 shot 11-home-again 1
 dump_ui 11-home-again
 check "home button returns home" "AURORA" "$OUT/11-home-again.xml"
+check "home edit shortcuts button" "Edit shortcuts" "$OUT/11-home-again.xml"
+tap_text "Edit shortcuts" exact || true
+sleep 2
+shot 11b-shortcuts 1
+dump_ui 11b-shortcuts
+check "shortcut editor opens" "Home shortcuts" "$OUT/11b-shortcuts.xml"
+check "shortcut editor add button" "Add shortcut" "$OUT/11b-shortcuts.xml"
+check "shortcut editor list item" "Scribd" "$OUT/11b-shortcuts.xml"
+adb shell input keyevent 4 || true
+sleep 2
 
 # 9) Opening a link from outside (ACTION_VIEW) lands on the page
 launch -a android.intent.action.VIEW -d "https://example.com/" | true
@@ -390,7 +499,18 @@ dump_ui 12-view-intent
 check "view intent opens link" "Example Domain" "$OUT/12-view-intent.xml"
 check "view intent url shown" "example.com" "$OUT/12-view-intent.xml"
 
+# 10) Session restore: a plain relaunch brings the open tab back
+launch
+sleep 14
+kb_off
+shot 13-restored 1
+dump_ui 13-restored
+check "session restored page" "Example Domain" "$OUT/13-restored.xml"
+check "session restored url" "example.com" "$OUT/13-restored.xml"
+
 # Logs
+adb logcat -d | tr -d '\r' | grep -i "swipe back" > "$OUT/swipe.txt" || true
+check "swipe back handled by app" "swipe back" "$OUT/swipe.txt"
 adb logcat -d | grep -i "AuroraGecko" > "$OUT/aurora.txt" || true
 adb logcat -d | grep -i "FATAL EXCEPTION" > "$OUT/crash.txt" || true
 adb logcat -d > "$OUT/logcat.txt" || true

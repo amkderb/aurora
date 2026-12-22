@@ -25,13 +25,19 @@ class AuroraStore(private val ctx: Context) {
         private set
     var searchEngine: String = prefs.getString("search_engine", "duckduckgo") ?: "duckduckgo"
         private set
+    var privateLock: Boolean = prefs.getBoolean("private_lock", false)
+        private set
     val allowedSites = mutableStateListOf<String>()
+    val desktopSites = mutableStateListOf<String>()
+    val shortcuts = mutableStateListOf<HomeShortcut>()
 
     init {
         loadHistory()
         loadBookmarks()
         loadDownloads()
         loadSites()
+        loadDesktopSites()
+        loadShortcuts()
     }
 
     fun setSearchEngine(id: String) {
@@ -73,6 +79,131 @@ class AuroraStore(private val ctx: Context) {
         saveSites()
     }
 
+    // ---- per-site desktop ----
+    private fun loadDesktopSites() {
+        try {
+            val s = prefs.getString("desktop_sites", "") ?: ""
+            desktopSites.clear()
+            if (s.isNotBlank()) {
+                val arr = JSONArray(s)
+                for (i in 0 until arr.length()) {
+                    val h = arr.optString(i, "")
+                    if (h.isNotBlank()) desktopSites.add(h)
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun saveDesktopSites() {
+        try {
+            val arr = JSONArray()
+            desktopSites.forEach { arr.put(it) }
+            prefs.edit().putString("desktop_sites", arr.toString()).apply()
+        } catch (_: Throwable) {}
+    }
+
+    fun isDesktopSite(host: String): Boolean = desktopSites.any { it == host }
+
+    fun setDesktopSite(host: String, on: Boolean) {
+        if (host.isBlank()) return
+        desktopSites.removeAll { it == host }
+        if (on) desktopSites.add(host)
+        saveDesktopSites()
+    }
+
+    // ---- private tab lock ----
+    fun setPrivateLock(on: Boolean) {
+        privateLock = on
+        prefs.edit().putBoolean("private_lock", on).apply()
+    }
+
+    // ---- home shortcuts ----
+    private fun defaultShortcuts(): List<HomeShortcut> = listOf(
+        HomeShortcut("YouTube", "https://m.youtube.com"),
+        HomeShortcut("Scribd", "https://www.scribd.com"),
+        HomeShortcut("Bookworm", "https://standardebooks.org"),
+        HomeShortcut("Quran", "https://quran.com"),
+        HomeShortcut("WhatsApp", "https://wa.me/"),
+        HomeShortcut("Wikipedia", "https://www.wikipedia.org")
+    )
+
+    private fun loadShortcuts() {
+        shortcuts.clear()
+        val raw = prefs.getString("home_shortcuts", "") ?: ""
+        if (raw.isNotBlank()) {
+            try {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val u = o.optString("u", "")
+                    val l = o.optString("l", "")
+                    if (u.isNotBlank() && l.isNotBlank()) shortcuts.add(HomeShortcut(l, u))
+                }
+            } catch (_: Throwable) {}
+        }
+        if (shortcuts.isEmpty()) shortcuts.addAll(defaultShortcuts())
+    }
+
+    private fun saveShortcuts() {
+        try {
+            val arr = JSONArray()
+            ArrayList(shortcuts).forEach { arr.put(JSONObject().put("l", it.label).put("u", it.url)) }
+            prefs.edit().putString("home_shortcuts", arr.toString()).apply()
+        } catch (_: Throwable) {}
+    }
+
+    private fun fixShortcutUrl(raw: String): String {
+        var u = raw.trim()
+        if (u.isBlank()) return ""
+        if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
+        return u
+    }
+
+    private fun shortcutLabel(label: String, url: String): String {
+        val l = label.trim()
+        if (l.isNotBlank()) return l.take(24)
+        return try {
+            (android.net.Uri.parse(url).host ?: url).removePrefix("www.").take(24)
+        } catch (_: Throwable) {
+            url.take(24)
+        }
+    }
+
+    @Synchronized
+    fun addShortcut(label: String, rawUrl: String): Boolean {
+        val u = fixShortcutUrl(rawUrl)
+        if (u.isBlank()) return false
+        if (shortcuts.size >= 12) return false
+        shortcuts.add(HomeShortcut(shortcutLabel(label, u), u))
+        saveShortcuts()
+        return true
+    }
+
+    @Synchronized
+    fun updateShortcut(index: Int, label: String, rawUrl: String): Boolean {
+        if (index < 0 || index >= shortcuts.size) return false
+        val u = fixShortcutUrl(rawUrl)
+        if (u.isBlank()) return false
+        shortcuts[index] = HomeShortcut(shortcutLabel(label, u), u)
+        saveShortcuts()
+        return true
+    }
+
+    @Synchronized
+    fun removeShortcut(index: Int) {
+        if (index >= 0 && index < shortcuts.size) {
+            shortcuts.removeAt(index)
+            saveShortcuts()
+        }
+    }
+
+    // ---- session restore (open tabs, never private ones) ----
+    fun saveSession(json: String) {
+        prefs.edit().putString("session_tabs", json).apply()
+    }
+
+    fun loadSessionJson(): String = prefs.getString("session_tabs", "") ?: ""
+
     // ---- backup ----
     fun backupJson(): String {
         val root = JSONObject()
@@ -91,6 +222,13 @@ class AuroraStore(private val ctx: Context) {
         val s = JSONArray()
         allowedSites.forEach { s.put(it) }
         root.put("allowedSites", s)
+        val ds = JSONArray()
+        desktopSites.forEach { ds.put(it) }
+        root.put("desktopSites", ds)
+        val sc = JSONArray()
+        shortcuts.forEach { sc.put(JSONObject().put("l", it.label).put("u", it.url)) }
+        root.put("shortcuts", sc)
+        root.put("privateLock", privateLock)
         return root.toString()
     }
 
@@ -133,6 +271,31 @@ class AuroraStore(private val ctx: Context) {
                 }
                 saveSites()
             }
+            val ds = root.optJSONArray("desktopSites")
+            if (ds != null) {
+                desktopSites.clear()
+                for (i in 0 until ds.length()) {
+                    val host = ds.optString(i, "")
+                    if (host.isNotBlank()) desktopSites.add(host)
+                }
+                saveDesktopSites()
+            }
+            val sc = root.optJSONArray("shortcuts")
+            if (sc != null) {
+                val list = ArrayList<HomeShortcut>()
+                for (i in 0 until sc.length()) {
+                    val o = sc.optJSONObject(i) ?: continue
+                    val u = o.optString("u", "")
+                    val l = o.optString("l", "")
+                    if (u.isNotBlank() && l.isNotBlank()) list.add(HomeShortcut(l, u))
+                }
+                if (list.isNotEmpty()) {
+                    shortcuts.clear()
+                    shortcuts.addAll(list)
+                    saveShortcuts()
+                }
+            }
+            if (root.has("privateLock")) setPrivateLock(root.optBoolean("privateLock", false))
             "Backup restored"
         } catch (e: Throwable) {
             "Restore failed: ${e.message}"

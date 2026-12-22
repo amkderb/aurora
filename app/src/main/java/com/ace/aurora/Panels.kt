@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -58,7 +60,9 @@ fun BaseSheet(title: String, subtitle: String, onClose: () -> Unit, content: @Co
                 }
             }
             Box(
-                Modifier.size(34.dp).clip(CircleShape).background(A.Card).border(1.dp, A.Line, CircleShape).clickable { onClose() },
+                Modifier.size(34.dp).clip(CircleShape).background(A.Card).border(1.dp, A.Line, CircleShape)
+                    .semantics { contentDescription = "Close sheet" }
+                    .clickable { onClose() },
                 contentAlignment = Alignment.Center
             ) {
                 Text("\u2715", color = A.Muted, fontSize = 15.sp)
@@ -83,46 +87,13 @@ fun TabsSheet(
     onCloseAll: () -> Unit,
     onClose: () -> Unit
 ) {
-    BaseSheet("Tabs", "${tabs.size} open", onClose) {
-        tabs.forEach { tab ->
-            val selected = tab.id == activeId
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) Color(0xFF0F3323) else A.Card)
-                    .border(1.dp, if (selected) A.Emerald else A.Line, RoundedCornerShape(14.dp))
-                    .clickable { onPick(tab) }.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (tab.isPrivate) {
-                            Text("\uD83D\uDD76 ", fontSize = 12.sp, color = A.Gold)
-                        }
-                        Text(
-                            tab.label,
-                            color = A.Text,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (!tab.isHome) {
-                        Text(
-                            tab.url,
-                            color = A.Muted,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+    BaseSheet("Tabs", "${tabs.size} open \u00b7 grid", onClose) {
+        tabs.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { tab ->
+                    TabCard(tab, tab.id == activeId, Modifier.weight(1f), onPick, onCloseTab)
                 }
-                Box(
-                    Modifier.size(30.dp).clip(CircleShape).clickable { onCloseTab(tab) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("\u2715", color = A.Muted, fontSize = 13.sp)
-                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -165,12 +136,59 @@ fun TabsSheet(
 }
 
 @Composable
+fun TabCard(
+    tab: TabState,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onPick: (TabState) -> Unit,
+    onCloseTab: (TabState) -> Unit
+) {
+    Column(
+        modifier.height(92.dp).clip(RoundedCornerShape(16.dp))
+            .background(if (selected) Color(0xFF0F3323) else A.Card)
+            .border(1.dp, if (selected) A.Emerald else A.Line, RoundedCornerShape(16.dp))
+            .clickable { onPick(tab) }.padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (tab.isPrivate) {
+                Text("\uD83D\uDD76 ", fontSize = 11.sp, color = A.Gold)
+            }
+            Text(
+                tab.label,
+                color = A.Text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                Modifier.size(24.dp).clip(CircleShape).clickable { onCloseTab(tab) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("\u2715", color = A.Muted, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        if (tab.isHome) {
+            Text(if (tab.isPrivate) "Private \u00b7 not saved" else "Home", color = A.Muted, fontSize = 10.sp)
+        } else {
+            Text(tab.url, color = A.Muted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
 fun LinkSheet(
     target: LinkTarget,
     onOpenNew: () -> Unit,
     onOpenPrivate: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    showBookworm: Boolean = false,
+    showSonar: Boolean = false,
+    onBookworm: () -> Unit = {},
+    onSonar: () -> Unit = {},
     onClose: () -> Unit
 ) {
     val title = when (target.kind) {
@@ -216,6 +234,30 @@ fun LinkSheet(
                 contentAlignment = Alignment.Center
             ) {
                 Text("Share link", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
+        if (showBookworm || showSonar) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showBookworm) {
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Emerald)
+                            .clickable { onBookworm() }.padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Open in Bookworm", color = A.EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+                if (showSonar) {
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                            .border(1.dp, A.Gold, RoundedCornerShape(16.dp))
+                            .clickable { onSonar() }.padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Send to Sonar", color = A.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
             }
         }
     }
@@ -269,27 +311,67 @@ fun DownloadsSheet(items: List<DownloadEntry>, onOpen: (DownloadEntry) -> Unit, 
 }
 
 @Composable
+fun SheetSearchField(query: String, placeholder: String, onChange: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+            .border(1.dp, A.Line, RoundedCornerShape(14.dp))
+            .semantics { contentDescription = placeholder }
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(placeholder, color = A.Muted, fontSize = 13.sp, maxLines = 1)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(color = A.Text, fontSize = 13.sp),
+                cursorBrush = SolidColor(A.Emerald),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (query.isNotEmpty()) {
+            Text("\u2715", color = A.Muted, fontSize = 13.sp, modifier = Modifier.clickable { onChange("") }.padding(start = 8.dp))
+        }
+    }
+}
+
+@Composable
 fun BookmarksSheet(items: List<Bookmark>, onOpen: (Bookmark) -> Unit, onRemove: (Bookmark) -> Unit, onClose: () -> Unit) {
-    BaseSheet("Bookmarks", if (items.isEmpty()) "" else "${items.size} saved", onClose) {
+    var q by remember { mutableStateOf("") }
+    val needle = q.trim().lowercase()
+    val shown = if (needle.isEmpty()) items else items.filter {
+        it.title.lowercase().contains(needle) || it.url.lowercase().contains(needle)
+    }
+    BaseSheet("Bookmarks", if (items.isEmpty()) "" else "${shown.size} of ${items.size} saved", onClose) {
         if (items.isEmpty()) {
             Text("No bookmarks yet. Open More on a page and tap Bookmark.", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
         } else {
-            items.take(60).forEach { bm ->
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
-                        .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
-                        .clickable { onOpen(bm) }.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(bm.title.ifBlank { bm.url }, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(bm.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Box(
-                        Modifier.size(30.dp).clip(CircleShape).clickable { onRemove(bm) },
-                        contentAlignment = Alignment.Center
+            SheetSearchField(q, "Search bookmarks") { q = it }
+            Spacer(Modifier.height(8.dp))
+            if (shown.isEmpty()) {
+                Text("No matching bookmarks", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
+            } else {
+                shown.take(60).forEach { bm ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
+                            .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                            .clickable { onOpen(bm) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("\u2715", color = A.Muted, fontSize = 13.sp)
+                        Column(Modifier.weight(1f)) {
+                            Text(bm.title.ifBlank { bm.url }, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(bm.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(
+                            Modifier.size(30.dp).clip(CircleShape).clickable { onRemove(bm) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("\u2715", color = A.Muted, fontSize = 13.sp)
+                        }
                     }
                 }
             }
@@ -299,31 +381,175 @@ fun BookmarksSheet(items: List<Bookmark>, onOpen: (Bookmark) -> Unit, onRemove: 
 
 @Composable
 fun HistorySheet(items: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onClear: () -> Unit, onClose: () -> Unit) {
-    BaseSheet("History", if (items.isEmpty()) "" else "${items.size} pages", onClose) {
+    var q by remember { mutableStateOf("") }
+    val needle = q.trim().lowercase()
+    val shown = if (needle.isEmpty()) items else items.filter {
+        it.title.lowercase().contains(needle) || it.url.lowercase().contains(needle)
+    }
+    BaseSheet("History", if (items.isEmpty()) "" else "${shown.size} of ${items.size} pages", onClose) {
         if (items.isEmpty()) {
             Text("No history yet. Pages you open show up here.", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
         } else {
-            items.take(80).forEach { h ->
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
-                        .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
-                        .clickable { onOpen(h) }.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(h.title.ifBlank { h.url }, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(h.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            SheetSearchField(q, "Search history") { q = it }
+            Spacer(Modifier.height(8.dp))
+            if (shown.isEmpty()) {
+                Text("No matching history", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
+            } else {
+                shown.take(80).forEach { h ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
+                            .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                            .clickable { onOpen(h) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(h.title.ifBlank { h.url }, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(h.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(fmtTime(h.time), color = A.Muted, fontSize = 10.sp)
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Text(fmtTime(h.time), color = A.Muted, fontSize = 10.sp)
                 }
             }
+            Spacer(Modifier.height(4.dp))
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
                     .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onClear() }.padding(vertical = 11.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text("Clear history", color = A.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun ShortcutsSheet(
+    shortcuts: List<HomeShortcut>,
+    currentUrl: String,
+    onAdd: (String, String) -> Boolean,
+    onUpdate: (Int, String, String) -> Boolean,
+    onRemove: (Int) -> Unit,
+    onPinCurrent: () -> Boolean,
+    onClose: () -> Unit
+) {
+    var editIndex by remember { mutableStateOf(-1) }
+    var label by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    BaseSheet("Home shortcuts", "Pin, edit or remove the circles on the home screen", onClose) {
+        if (currentUrl.isNotBlank()) {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Emerald)
+                    .clickable { if (onPinCurrent()) { editIndex = -1; label = ""; url = "" } }.padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Pin current page", color = A.EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        shortcuts.forEachIndexed { i, sc ->
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (editIndex == i) Color(0xFF0F3323) else A.Card)
+                    .border(1.dp, if (editIndex == i) A.Emerald else A.Line, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(sc.label, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(sc.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    "Edit",
+                    color = A.Gold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                        editIndex = i
+                        label = sc.label
+                        url = sc.url
+                    }.padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+                Box(
+                    Modifier.size(30.dp).clip(CircleShape).clickable {
+                        onRemove(i)
+                        if (editIndex == i) { editIndex = -1; label = ""; url = "" }
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("\u2715", color = A.Muted, fontSize = 13.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (editIndex >= 0) "EDITING ${shortcuts.getOrNull(editIndex)?.label ?: ""}" else "ADD A SHORTCUT",
+            color = A.Muted,
+            fontSize = 10.sp,
+            letterSpacing = 1.5.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (label.isEmpty()) Text("Shortcut name", color = A.Muted, fontSize = 13.sp, maxLines = 1)
+                BasicTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = A.Text, fontSize = 13.sp),
+                    cursorBrush = SolidColor(A.Emerald),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Shortcut name" }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (url.isEmpty()) Text("Shortcut link (example.com)", color = A.Muted, fontSize = 13.sp, maxLines = 1)
+                BasicTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = A.Text, fontSize = 13.sp),
+                    cursorBrush = SolidColor(A.Emerald),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Shortcut link" }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Emerald)
+                    .clickable {
+                        if (editIndex >= 0) {
+                            if (onUpdate(editIndex, label, url)) { editIndex = -1; label = ""; url = "" }
+                        } else {
+                            if (onAdd(label, url)) { label = ""; url = "" }
+                        }
+                    }.padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (editIndex >= 0) "Save changes" else "Add shortcut", color = A.EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            if (editIndex >= 0) {
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                        .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                        .clickable { editIndex = -1; label = ""; url = "" }.padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Cancel", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
             }
         }
     }

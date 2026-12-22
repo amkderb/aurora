@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 1.4 (versionCode 6)
+- Package: `com.ace.aurora`, version 1.5 (versionCode 7)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,19 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 1.5
+
+- Session restore: the open non-private tabs are saved and come back when Aurora is opened again (private tabs are never saved); the tab you were on is the one you land on
+- Search inside the Bookmarks and History sheets: type to filter by title or link, with a clear "No matching ..." line when nothing matches
+- Per-site desktop layout: More has a "Desktop on <site>" switch next to the site ad switch that remembers the desktop layout for that host only (the global Desktop site switch still works as before)
+- Download notifications: a status bar notification shows progress while a download runs and "Download complete" or "Download failed" after it (Settings > Test notification checks it; Android 13+ asks for notification permission once)
+- Swipe back and forward: swipe in from the left edge to go back, from the right edge to go forward
+- Editable home shortcuts: tap Edit on the home shortcut row to add, rename, change the link or remove shortcuts, or pin the page you are on; the defaults are YouTube, Scribd, Bookworm, Quran, WhatsApp and Wikipedia
+- Link menu extras: PDF and EPUB links get "Open in Bookworm", media links get "Send to Sonar"
+- Tabs sheet is now a two-column grid of tab cards with title and link
+- Private tab lock: Settings > Lock private tabs asks for the phone's screen lock before a private tab opens (needs a screen lock set on the phone)
+- Backup now also carries the home shortcuts, the per-site desktop list and the private tab lock setting
 
 ## What is new in 1.4
 

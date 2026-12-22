@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.MotionEvent
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.compose.runtime.getValue
@@ -42,6 +43,7 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.UUID
 import kotlin.coroutines.resume
+import kotlin.math.abs
 
 private const val TAG = "AuroraGecko"
 private const val EXT_URI = "resource://android/assets/aurora_ext/"
@@ -257,14 +259,65 @@ class AuroraBrowser(private val app: Context) {
     private var geckoView: GeckoView? = null
     private var rt: GeckoRuntime? = null
     private var adsPort: WebExtension.Port? = null
+    private var restorePending = false
+    private var downX = 0f
+    private var downY = 0f
+    private var trackingSwipe = false
 
     val activeTab: TabState?
         get() = tabs.firstOrNull { it.id == activeId }
 
     init {
-        val t = TabState(UUID.randomUUID().toString(), false)
-        tabs.add(t)
-        activeId = t.id
+        DownloadNotify.ensureChannel(app)
+        val saved = parseSession(store.loadSessionJson())
+        if (saved.isNotEmpty()) {
+            saved.forEach { s ->
+                val t = TabState(UUID.randomUUID().toString(), false)
+                t.isHome = false
+                t.url = s.url
+                t.title = s.title.ifBlank { titleForUrl(s.url) }
+                t.secure = s.url.startsWith("https://")
+                tabs.add(t)
+                if (s.active) activeId = t.id
+            }
+            if (tabs.none { it.id == activeId }) activeId = tabs.first().id
+            restorePending = true
+            Log.i(TAG, "gecko: session has ${tabs.size} tab(s) to restore")
+        } else {
+            val t = TabState(UUID.randomUUID().toString(), false)
+            tabs.add(t)
+            activeId = t.id
+        }
+    }
+
+    private fun parseSession(raw: String): List<SessionTab> {
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val out = ArrayList<SessionTab>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val u = o.optString("u", "")
+                if (!u.startsWith("http")) continue
+                out.add(SessionTab(u, o.optString("t", ""), o.optBoolean("a", false)))
+            }
+            out
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Saves the open non-private tabs so they come back after the app restarts. */
+    fun persistSession() {
+        try {
+            val arr = JSONArray()
+            tabs.forEach { t ->
+                if (t.isPrivate || t.isHome || !t.url.startsWith("http")) return@forEach
+                arr.put(JSONObject().put("u", t.url).put("t", t.title).put("a", t.id == activeId))
+            }
+            store.saveSession(arr.toString())
+        } catch (_: Throwable) {
+        }
     }
 
     fun attachView(gv: GeckoView) {
@@ -344,6 +397,12 @@ class AuroraBrowser(private val app: Context) {
         }
         engineState = "ready"
         Log.i(TAG, "gecko: ready blocked=tracking-protection")
+        if (restorePending) {
+            restorePending = false
+            val waiting = ArrayList(tabs).filter { !it.isPrivate && !it.isHome && it.url.startsWith("http") && it.session == null }
+            Log.i(TAG, "gecko: restoring ${waiting.size} tab(s)")
+            waiting.forEach { t -> scope.launch { loadInto(t, t.url) } }
+        }
         return true
     }
 
@@ -351,7 +410,7 @@ class AuroraBrowser(private val app: Context) {
         val runtime = rt ?: return false
         val ext = AuroraGecko.extension ?: return false
         if (tab.session != null) return true
-        val desktop = tab.desktop || desktopDefault
+        val desktop = desktopFor(tab)
         val settings = GeckoSessionSettings.Builder()
             .usePrivateMode(tab.isPrivate)
             .useTrackingProtection(blockAdsOn)
@@ -383,14 +442,15 @@ class AuroraBrowser(private val app: Context) {
 
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                 val t = newTab(null, tab.isPrivate, true)
-                if (!createSessionFor(t)) return null
                 t.isHome = false
                 t.url = uri
                 t.title = titleForUrl(uri)
+                if (!createSessionFor(t)) return null
                 try {
                     t.session?.loadUri(uri)
                 } catch (_: Throwable) {
                 }
+                persistSession()
                 return if (t.session != null) GeckoResult.fromValue(t.session) else null
             }
         })
@@ -399,6 +459,7 @@ class AuroraBrowser(private val app: Context) {
                 if (!title.isNullOrBlank()) {
                     tab.title = title
                     if (!tab.isPrivate && tab.url.startsWith("http")) store.updateHistoryTitle(tab.url, title)
+                    if (!tab.isPrivate) persistSession()
                 }
             }
 
@@ -450,6 +511,17 @@ class AuroraBrowser(private val app: Context) {
                     tab.secure = url.startsWith("https://")
                     tab.isHome = false
                 }
+                // per-site desktop: switch the layout when this host differs from the global default
+                try {
+                    val wantDesktop = desktopDefault || store.isDesktopSite(hostOf(url))
+                    val nowDesktop = session.settings.userAgentMode == GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+                    if (wantDesktop != nowDesktop) {
+                        session.settings.setUserAgentMode(if (wantDesktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+                        session.settings.setViewportMode(if (wantDesktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+                    }
+                } catch (_: Throwable) {
+                }
+                if (!tab.isPrivate) persistSession()
                 try {
                     geckoView?.coverUntilFirstPaint(0xFF070B12.toInt())
                 } catch (_: Throwable) {
@@ -468,6 +540,7 @@ class AuroraBrowser(private val app: Context) {
                 scope.launch {
                     val raw = bridge.call("ping", timeoutMs = 2500)
                     applyPing(tab, raw)
+                    persistSession()
                     if (forceDarkOn) bridge.call("forceDark", "on", timeoutMs = 2000)
                     val siteHost = hostOf(tab.url)
                     val siteBlock = blockAdsOn && !store.isSiteAllowed(siteHost)
@@ -504,7 +577,6 @@ class AuroraBrowser(private val app: Context) {
         }
         tab.session = session
         tab.bridge = bridge
-        tab.desktop = desktop
         return true
     }
 
@@ -527,23 +599,24 @@ class AuroraBrowser(private val app: Context) {
     }
 
     suspend fun loadInto(tab: TabState, url: String) {
+        tab.isHome = false
+        tab.url = url
+        tab.title = titleForUrl(url)
+        tab.error = ""
+        tab.secure = url.startsWith("https://")
         if (!ensureEngine()) {
             tab.error = "The browser engine didn't start on this phone"
             return
         }
         if (!createSessionFor(tab)) return
-        tab.isHome = false
-        tab.url = url
-        tab.title = titleForUrl(url)
-        tab.error = ""
         tab.loading = true
         tab.progress = 5
-        tab.secure = url.startsWith("https://")
         try {
             tab.session?.loadUri(url)
         } catch (e: Throwable) {
             tab.error = "Couldn't open that link"
         }
+        if (!tab.isPrivate) persistSession()
     }
 
     fun navigate(input: String) {
@@ -569,11 +642,13 @@ class AuroraBrowser(private val app: Context) {
         tabs.add(t)
         if (activate) activeId = t.id
         if (url != null) scope.launch { loadInto(t, url) }
+        persistSession()
         return t
     }
 
     fun selectTab(tab: TabState) {
         activeId = tab.id
+        persistSession()
     }
 
     fun closeTab(tab: TabState) {
@@ -596,6 +671,7 @@ class AuroraBrowser(private val app: Context) {
             val next = tabs.getOrNull(idx.coerceAtMost(tabs.size - 1))
             if (next != null) activeId = next.id
         }
+        persistSession()
     }
 
     fun reopenClosedTab() {
@@ -607,7 +683,12 @@ class AuroraBrowser(private val app: Context) {
 
     fun goHome() {
         val home = tabs.firstOrNull { it.isHome && it.session == null }
-        if (home != null) activeId = home.id else newTab()
+        if (home != null) {
+            activeId = home.id
+            persistSession()
+        } else {
+            newTab()
+        }
     }
 
     fun goBack() {
@@ -635,6 +716,7 @@ class AuroraBrowser(private val app: Context) {
         val t = TabState(UUID.randomUUID().toString(), false)
         tabs.add(t)
         activeId = t.id
+        persistSession()
     }
 
     fun copyLink(url: String) {
@@ -673,11 +755,13 @@ class AuroraBrowser(private val app: Context) {
         }
     }
 
+    fun desktopFor(tab: TabState): Boolean =
+        desktopDefault || store.isDesktopSite(hostOf(tab.url))
+
     fun toggleDesktop() {
         desktopDefault = !desktopDefault
         store.setDesktop(desktopDefault)
         val tab = activeTab
-        tab?.desktop = desktopDefault
         val s = tab?.session
         if (s != null) {
             try {
@@ -692,6 +776,83 @@ class AuroraBrowser(private val app: Context) {
             }
         }
     }
+
+    // ---- per-site desktop layout ----
+    fun siteDesktopOn(host: String): Boolean = host.isNotBlank() && store.isDesktopSite(host)
+
+    fun toggleSiteDesktop(host: String) {
+        if (host.isBlank()) return
+        val on = !store.isDesktopSite(host)
+        store.setDesktopSite(host, on)
+        val tab = activeTab
+        if (tab != null && !tab.isHome && hostOf(tab.url) == host) {
+            val s = tab.session
+            if (s != null) {
+                val desktop = on || desktopDefault
+                try {
+                    s.settings.setUserAgentMode(if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+                    s.settings.setViewportMode(if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+                    s.reload()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        tip(if (on) "Desktop layout on $host" else "Mobile layout on $host")
+    }
+
+    // ---- swipe from the edge: back / forward ----
+    fun handleTouch(ev: MotionEvent): Boolean {
+        try {
+            val dm = app.resources.displayMetrics
+            val edge = 28f * dm.density
+            val dist = 76f * dm.density
+            val slop = 64f * dm.density
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x
+                    downY = ev.y
+                    val w = geckoView?.width?.takeIf { it > 0 } ?: dm.widthPixels
+                    trackingSwipe = downX <= edge || downX >= w - edge
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (trackingSwipe) {
+                        val dx = ev.x - downX
+                        val dy = ev.y - downY
+                        if (abs(dy) < slop && abs(dx) > dist) {
+                            trackingSwipe = false
+                            val tab = activeTab
+                            if (tab != null && !tab.isHome) {
+                                if (dx > 0) {
+                                    tab.session?.goBack()
+                                    Log.i(TAG, "gecko: swipe back")
+                                } else {
+                                    tab.session?.goForward()
+                                    Log.i(TAG, "gecko: swipe forward")
+                                }
+                            }
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> trackingSwipe = false
+            }
+        } catch (_: Throwable) {
+        }
+        return false
+    }
+
+    // ---- home shortcuts ----
+    fun addShortcut(label: String, url: String): Boolean = store.addShortcut(label, url)
+    fun updateShortcut(index: Int, label: String, url: String): Boolean = store.updateShortcut(index, label, url)
+    fun removeShortcut(index: Int) = store.removeShortcut(index)
+    fun pinCurrentToHome(): Boolean {
+        val tab = activeTab ?: return false
+        if (tab.isHome || !tab.url.startsWith("http")) return false
+        val ok = store.addShortcut(tab.title.ifBlank { titleForUrl(tab.url) }, tab.url)
+        if (ok) tip("Pinned to home")
+        return ok
+    }
+
+    fun setPrivateLock(on: Boolean) = store.setPrivateLock(on)
 
     fun toggleForceDark() {
         forceDarkOn = !forceDarkOn
@@ -901,20 +1062,30 @@ class AuroraBrowser(private val app: Context) {
             status = "downloading"
         )
         store.addDownload(entry)
+        val nid = entry.id.hashCode()
         val body = response.body
         if (body == null) {
             entry.status = "failed"
             store.updateDownload(entry)
+            DownloadNotify.failed(app, nid, name)
             tip("Download failed: $name")
             return
         }
         tip("Downloading $name")
+        DownloadNotify.progress(app, nid, name, -1)
         scope.launch {
             try {
+                var lastNotify = 0L
                 val saved = withContext(Dispatchers.IO) {
                     Downloads.saveStream(app, name, mime, body) { done, total ->
                         if (total > 0) entry.total = total
                         entry.progress = if (entry.total > 0) (done.toFloat() / entry.total).coerceIn(0f, 1f) else 0f
+                        val now = System.currentTimeMillis()
+                        if (now - lastNotify > 600L) {
+                            lastNotify = now
+                            val pct = if (entry.total > 0) (entry.progress * 100).toInt() else -1
+                            DownloadNotify.progress(app, nid, name, pct)
+                        }
                     }
                 }
                 entry.uriString = saved.uriString
@@ -923,10 +1094,12 @@ class AuroraBrowser(private val app: Context) {
                 entry.progress = 1f
                 entry.status = "done"
                 store.updateDownload(entry)
+                DownloadNotify.done(app, nid, name, saved.path)
                 tip("Saved to ${saved.path}")
             } catch (e: Throwable) {
                 entry.status = "failed"
                 store.updateDownload(entry)
+                DownloadNotify.failed(app, nid, name)
                 tip("Download failed: $name")
                 Log.i(TAG, "gecko: download failed ${e.message}")
             }
@@ -1127,6 +1300,39 @@ class AuroraBrowser(private val app: Context) {
             } catch (_: Throwable) {
                 tip("Couldn't open Pally")
             }
+        }
+    }
+
+    fun isBookFile(url: String): Boolean {
+        val p = try {
+            Uri.parse(url).path?.lowercase() ?: url.lowercase()
+        } catch (_: Throwable) {
+            url.lowercase()
+        }
+        return p.endsWith(".pdf") || p.endsWith(".epub")
+    }
+
+    fun isMediaFile(url: String): Boolean {
+        val p = try {
+            Uri.parse(url).path?.lowercase() ?: url.lowercase()
+        } catch (_: Throwable) {
+            url.lowercase()
+        }
+        return Regex("\\.(mp4|webm|m3u8|mpd|mkv|mov|m4v|avi|flv|3gp|m4a|mp3|aac|ogg|oga|opus|wav|flac|weba)$").containsMatchIn(p)
+    }
+
+    fun openInBookworm(url: String) {
+        try {
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, url)
+                setPackage("com.ace.bookworm")
+            }
+            app.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            tip("Sent to Bookworm")
+        } catch (_: Throwable) {
+            copyLink(url)
+            tip("Bookworm didn't open - link copied")
         }
     }
 

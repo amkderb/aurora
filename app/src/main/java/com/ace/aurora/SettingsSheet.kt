@@ -44,6 +44,10 @@ fun SettingsSheet(
     lastImport: String,
     importBusy: Boolean,
     isDefaultBrowser: Boolean,
+    privateLock: Boolean = false,
+    deviceSecure: Boolean = false,
+    onTogglePrivateLock: () -> Unit = {},
+    onTestNotification: () -> Unit = {},
     onSetDefaultBrowser: () -> Unit,
     onEngine: (String) -> Unit,
     onExport: () -> Unit,
@@ -124,6 +128,51 @@ fun SettingsSheet(
             )
         }
         Spacer(Modifier.height(18.dp))
+        Text("PRIVACY", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                .clickable { onTogglePrivateLock() }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IncognitoIcon(if (privateLock) A.Emerald else A.Gold, Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Lock private tabs", color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (!deviceSecure) "Set a phone screen lock first"
+                    else if (privateLock) "Aurora asks for your screen lock before private tabs"
+                    else "Ask for your screen lock before opening private tabs",
+                    color = A.Muted,
+                    fontSize = 11.sp
+                )
+            }
+            Text(if (privateLock) "ON" else "OFF", color = if (privateLock) A.Emerald else A.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.width(44.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (privateLock) A.Emerald else Color(0xFF283446)),
+                contentAlignment = if (privateLock) Alignment.CenterEnd else Alignment.CenterStart
+            ) {
+                Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (privateLock) A.EmeraldDeep else A.Muted))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                .clickable { onTestNotification() }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DownloadIcon(A.Gold, Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Test notification", color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Check that download alerts show on this phone", color = A.Muted, fontSize = 11.sp)
+            }
+            Text("\u203A", color = A.Muted, fontSize = 18.sp)
+        }
+        Spacer(Modifier.height(18.dp))
         Text("BACKUP", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -200,7 +249,7 @@ fun SettingsSheet(
             Text("Clear history ($historyCount pages)", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
         Spacer(Modifier.height(12.dp))
-        FooterLine("Aurora 1.4 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 1.5 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

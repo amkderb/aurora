@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +41,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,7 +51,15 @@ import androidx.compose.ui.unit.sp
 import java.util.Calendar
 
 @Composable
-fun HomeScreen(stats: HomeStats, recent: List<HistoryEntry>, onContinue: () -> Unit, onRecent: (HistoryEntry) -> Unit, onShortcut: (String) -> Unit, onPill: (String) -> Unit) {
+fun HomeScreen(
+    stats: HomeStats,
+    recent: List<HistoryEntry>,
+    shortcuts: List<HomeShortcut>,
+    onContinue: () -> Unit,
+    onRecent: (HistoryEntry) -> Unit,
+    onShortcut: (HomeShortcut) -> Unit,
+    onEditShortcuts: () -> Unit
+) {
     Box(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF070B12), Color(0xFF0A1322), Color(0xFF070B12))))
@@ -59,9 +72,7 @@ fun HomeScreen(stats: HomeStats, recent: List<HistoryEntry>, onContinue: () -> U
             Spacer(Modifier.height(14.dp))
             HeroCard(stats = stats, onContinue = onContinue)
             Spacer(Modifier.height(14.dp))
-            ShortcutRow(onShortcut)
-            Spacer(Modifier.height(12.dp))
-            PillRow(onPill)
+            ShortcutRow(shortcuts, onShortcut, onEditShortcuts)
             if (recent.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 RecentRow(recent, onRecent)
@@ -69,7 +80,7 @@ fun HomeScreen(stats: HomeStats, recent: List<HistoryEntry>, onContinue: () -> U
             Spacer(Modifier.height(12.dp))
             StatsStrip(stats)
             Spacer(Modifier.height(12.dp))
-            FooterLine("AURORA 1.4 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            FooterLine("AURORA 1.5 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -168,24 +179,54 @@ fun AuroraGlow(shift: Float, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ShortcutRow(onShortcut: (String) -> Unit) {
+fun ShortcutRow(shortcuts: List<HomeShortcut>, onShortcut: (HomeShortcut) -> Unit, onEdit: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
-            .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 6.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+            .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 8.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Shortcut("YouTube", onClick = { onShortcut("YouTube") }) { YouTubeGlyph(A.Gold, Modifier.size(24.dp)) }
-        Shortcut("Scribd", onClick = { onShortcut("Scribd") }) { ScribdGlyph(A.Gold, Modifier.size(22.dp)) }
-        Shortcut("Bookworm", onClick = { onShortcut("Bookworm") }) { BookGlyph(A.Gold, Modifier.size(24.dp)) }
-        Shortcut("Quran", onClick = { onShortcut("Quran") }) { CrescentGlyph(A.Gold, Modifier.size(24.dp)) }
+        LazyRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            itemsIndexed(shortcuts) { _, sc ->
+                Shortcut(sc.label, onClick = { onShortcut(sc) }) { ShortcutGlyph(sc) }
+            }
+        }
+        Spacer(Modifier.width(4.dp))
+        Column(
+            Modifier.clip(RoundedCornerShape(16.dp)).semantics { contentDescription = "Edit shortcuts" }.clickable { onEdit() }.padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                Modifier.size(58.dp).clip(CircleShape).background(Color(0xFF0B1320)).border(1.5.dp, A.Line, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("\u270E", color = A.Gold, fontSize = 20.sp)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Edit", color = A.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+fun ShortcutGlyph(sc: HomeShortcut) {
+    val key = (sc.label + " " + sc.url).lowercase()
+    when {
+        key.contains("youtube") -> YouTubeGlyph(A.Gold, Modifier.size(24.dp))
+        key.contains("scribd") -> ScribdGlyph(A.Gold, Modifier.size(22.dp))
+        key.contains("book") -> BookGlyph(A.Gold, Modifier.size(24.dp))
+        key.contains("quran") -> CrescentGlyph(A.Gold, Modifier.size(24.dp))
+        else -> GlobeIcon(A.Gold, Modifier.size(22.dp))
     }
 }
 
 @Composable
 fun Shortcut(label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(16.dp)).clickable { onClick() }.padding(horizontal = 4.dp, vertical = 2.dp),
+        Modifier.widthIn(max = 74.dp).clip(RoundedCornerShape(16.dp)).clickable { onClick() }.padding(horizontal = 2.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -195,28 +236,7 @@ fun Shortcut(label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
             icon()
         }
         Spacer(Modifier.height(6.dp))
-        Text(label, color = A.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
-fun PillRow(onPill: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Pill("WhatsApp", Modifier.weight(1f)) { onPill("WhatsApp") }
-        Pill("Wikipedia", Modifier.weight(1f)) { onPill("Wikipedia") }
-    }
-}
-
-@Composable
-fun Pill(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).background(A.Card2)
-            .border(1.dp, A.Line, RoundedCornerShape(21.dp)).clickable { onClick() }.padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(A.Emerald))
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = A.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = A.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

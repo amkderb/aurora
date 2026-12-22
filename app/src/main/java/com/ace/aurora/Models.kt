@@ -62,6 +62,8 @@ class DetectState {
 }
 
 data class ClosedTab(val url: String, val title: String)
+data class HomeShortcut(val label: String, val url: String)
+data class SessionTab(val url: String, val title: String, val active: Boolean)
 data class LinkTarget(val url: String, val label: String, val kind: String)
 data class Suggestion(val title: String, val url: String)
 data class ReaderArticle(val title: String, val site: String, val byline: String, val text: String)
