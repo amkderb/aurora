@@ -915,6 +915,42 @@ check "private tabs close returns home" "AURORA" "$OUT/17c-after-private.xml"
 if grep -q "You've gone Incognito" "$OUT/17c-after-private.xml"; then echo "private home gone after close: NO" >> "$OUT/checks.txt"; else echo "private home gone after close: YES" >> "$OUT/checks.txt"; fi
 if grep -q "Incognito tabs" "$OUT/17c-after-private.xml"; then echo "incognito bar cleared after close: NO" >> "$OUT/checks.txt"; else echo "incognito bar cleared after close: YES" >> "$OUT/checks.txt"; fi
 
+# 15) 2.8: downloads open: fetch sample.pdf, sample.zip and sample.apk from the test site, check each lands with a
+# real content URI and the right size, then tap each row and check the open intent fires with the right mime
+adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow > "$OUT/installperm.txt" 2>&1 || true
+for f in sample.pdf sample.zip sample.apk; do
+  tap_text "Address bar" contains || tap_xy $((W * 35 / 100)) 150 || true
+  sleep 1
+  adb shell input text "amkderb.github.io/aurora-demo/test/$f" || true
+  sleep 1
+  adb shell input keyevent 66 || true
+  sleep 10
+  kb_off
+done
+tap_nav 4
+sleep 2
+shot 18a-downloads 1
+dump_ui 18a-downloads
+check "downloads sheet lists pdf" "sample.pdf" "$OUT/18a-downloads.xml"
+check "downloads sheet lists zip" "sample.zip" "$OUT/18a-downloads.xml"
+check "downloads sheet lists apk" "sample.apk" "$OUT/18a-downloads.xml"
+check "downloads sheet shows saved size" "1.4 KB" "$OUT/18a-downloads.xml"
+tap_text "sample.pdf" exact || true
+sleep 3
+adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1 || true
+sleep 2
+tap_text "sample.zip" exact || true
+sleep 3
+adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1 || true
+sleep 2
+tap_text "sample.apk" exact || true
+sleep 3
+shot 18b-download-open 1
+adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1 || true
+sleep 2
+adb shell input keyevent 4 || true
+sleep 1
+
 # Logs
 adb logcat -d | tr -d '\r' | grep -iE "swipe back|pull to refresh" > "$OUT/swipe.txt" || true
 check "swipe back handled by app" "swipe back" "$OUT/swipe.txt"
@@ -934,6 +970,16 @@ check "zoom logged" "zoom 125" "$OUT/aurora.txt"
 check "hide element picker started" "hide element: picker started" "$OUT/aurora.txt"
 check "element hidden logged" "hidden element host=example.com" "$OUT/aurora.txt"
 check "hidden cleared logged" "hidden cleared host=example.com" "$OUT/aurora.txt"
+check "download saved pdf" "download saved name=sample.pdf mime=application/pdf size=1424" "$OUT/aurora.txt"
+check "download saved zip" "download saved name=sample.zip mime=application/zip size=145" "$OUT/aurora.txt"
+check "download saved apk" "download saved name=sample.apk mime=application/vnd.android.package-archive size=2043" "$OUT/aurora.txt"
+if grep -q "download saved name=sample.pdf mime=application/pdf size=1424 uri=content://" "$OUT/aurora.txt"; then echo "download pdf content uri: YES" >> "$OUT/checks.txt"; else echo "download pdf content uri: NO" >> "$OUT/checks.txt"; fi
+if grep -q "download saved name=sample.zip mime=application/zip size=145 uri=content://" "$OUT/aurora.txt"; then echo "download zip content uri: YES" >> "$OUT/checks.txt"; else echo "download zip content uri: NO" >> "$OUT/checks.txt"; fi
+if grep -q "download saved name=sample.apk mime=application/vnd.android.package-archive size=2043 uri=content://" "$OUT/aurora.txt"; then echo "download apk content uri: YES" >> "$OUT/checks.txt"; else echo "download apk content uri: NO" >> "$OUT/checks.txt"; fi
+check "download open pdf mime" "download open mime=application/pdf name=sample.pdf" "$OUT/aurora.txt"
+check "download open zip mime" "download open mime=application/zip name=sample.zip" "$OUT/aurora.txt"
+check "download open apk mime" "download open mime=application/vnd.android.package-archive name=sample.apk" "$OUT/aurora.txt"
+if grep -qE "download open started name=sample.apk|download open install permission needed name=sample.apk" "$OUT/aurora.txt"; then echo "download apk install flow: YES" >> "$OUT/checks.txt"; else echo "download apk install flow: NO" >> "$OUT/checks.txt"; fi
 if [ -s "$OUT/crash.txt" ]; then echo "crash: YES" >> "$OUT/checks.txt"; else echo "crash: NO" >> "$OUT/checks.txt"; fi
 echo "--- checks ---"
 cat "$OUT/checks.txt" || true

@@ -536,6 +536,35 @@
     return res;
   }
 
+  // Fetches a file inside the page, so the page's cookies and user agent go with it (blob: links, cookie-protected files)
+  async function fetchFileBase64(url) {
+    try {
+      var r = await fetch(url, { credentials: "include", cache: "no-store" });
+      if (!r.ok) return { ok: false, error: "HTTP " + r.status };
+      var blob = await r.blob();
+      if (blob.size > 20 * 1024 * 1024) return { ok: false, error: "too big" };
+      var buf = await blob.arrayBuffer();
+      var bytes = new Uint8Array(buf);
+      var bin = "";
+      var chunk = 0x8000;
+      for (var i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      var cd = "";
+      try { cd = r.headers.get("content-disposition") || ""; } catch (e2) {}
+      return {
+        ok: true,
+        b64: btoa(bin),
+        mime: (blob.type || r.headers.get("content-type") || "").split(";")[0].trim(),
+        size: blob.size,
+        cd: cd,
+        finalUrl: r.url || url
+      };
+    } catch (e) {
+      return { ok: false, error: String(e) };
+    }
+  }
+
   port.onMessage.addListener(function (msg) {
     if (!msg) return;
     if (msg.id === undefined || msg.id === null) {
@@ -572,6 +601,10 @@
       respond(id, startPicker());
     } else if (op === "hideEls") {
       respond(id, hideEls(msg.arg));
+    } else if (op === "fetchFile") {
+      fetchFileBase64("" + msg.arg).then(function (r) { respond(id, r); }, function (e) { respond(id, { ok: false, error: String(e) }); });
+    } else if (op === "userAgent") {
+      respond(id, { ok: true, ua: (navigator.userAgent || "") });
     } else if (op === "adsState") {
       adsOn = msg.arg !== "off";
       cosmeticAds(adsOn && siteOn);

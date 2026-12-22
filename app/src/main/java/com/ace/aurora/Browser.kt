@@ -1553,13 +1553,21 @@ class AuroraBrowser(private val app: Context) {
     // ---- downloads ----
     private fun startDownload(tab: TabState, response: WebResponse) {
         val url = response.uri
+        val body = response.body
+        if (body == null) {
+            // blob: links, data: links and redirected cookie-protected files come from the page's own session
+            downloadLink(url)
+            return
+        }
         val disp = headerOf(response, "content-disposition")
         val ctype = headerOf(response, "content-type") ?: ""
-        val mime = ctype.substringBefore(';').trim().ifBlank { mimeFromUrl(url) }
         var name = parseDispositionName(disp) ?: nameFromUrl(url) ?: ("download_" + System.currentTimeMillis())
         name = sanitizeFileName(name)
-        if (mime == "application/pdf" && !name.lowercase().endsWith(".pdf")) name += ".pdf"
-        if (mime.startsWith("image/") && !name.contains('.')) name += ".png"
+        if (!name.contains('.')) {
+            val ext = Downloads.extForMime(ctype) ?: Downloads.extForMime(mimeFromUrl(url))
+            if (ext != null) name = sanitizeFileName("$name.$ext")
+        }
+        val mime = Downloads.mimeFor(name, ctype)
         val len = headerOf(response, "content-length")?.trim()?.toLongOrNull() ?: -1L
         val entry = DownloadEntry(
             id = UUID.randomUUID().toString(),
@@ -1574,14 +1582,6 @@ class AuroraBrowser(private val app: Context) {
         )
         store.addDownload(entry)
         val nid = entry.id.hashCode()
-        val body = response.body
-        if (body == null) {
-            entry.status = "failed"
-            store.updateDownload(entry)
-            DownloadNotify.failed(app, nid, name)
-            tip("Download failed: $name")
-            return
-        }
         tip("Downloading $name")
         DownloadNotify.progress(app, nid, name, -1)
         scope.launch {
@@ -1605,7 +1605,8 @@ class AuroraBrowser(private val app: Context) {
                 entry.progress = 1f
                 entry.status = "done"
                 store.updateDownload(entry)
-                DownloadNotify.done(app, nid, name, saved.path)
+                DownloadNotify.done(app, nid, name, saved.path, saved.uriString, mime)
+                Log.i(TAG, "download done name=$name size=${saved.size} mime=$mime uri=${saved.uriString}")
                 tip("Saved to ${saved.path}")
             } catch (e: Throwable) {
                 entry.status = "failed"
@@ -1626,7 +1627,8 @@ class AuroraBrowser(private val app: Context) {
             tip("Saved at ${e.path}")
             return
         }
-        if (!Downloads.open(app, e.uriString, e.mime)) tip("Saved at ${e.path}")
+        val err = Downloads.open(app, e.uriString, e.mime, e.name)
+        if (err != null) tip(err)
     }
 
     fun shareDownload(e: DownloadEntry) {
@@ -1660,26 +1662,55 @@ class AuroraBrowser(private val app: Context) {
         downloadLink(e.url)
     }
 
+    private class PreparedDownload(val name: String, val mime: String, val bytes: ByteArray)
+
     /** Downloads a link or image straight into Downloads/Aurora with our own progress entry and notification. */
     fun downloadLink(rawUrl: String) {
         val url = rawUrl.trim()
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+        if (!url.startsWith("http://") && !url.startsWith("https://") && !url.startsWith("blob:") && !url.startsWith("data:")) {
             tip("Can't download that link")
             return
         }
         scope.launch {
             var openConn: HttpURLConnection? = null
             try {
+                // 1) data: URLs decode right here
+                if (url.startsWith("data:")) {
+                    val pre = decodeDataUrl(url)
+                    if (pre == null) { tip("Download failed"); return@launch }
+                    saveDownloadBytes(url, pre.name, pre.mime, pre.bytes)
+                    return@launch
+                }
+                // 2) blob: and page links are fetched inside the active tab, so cookies and the page user agent go along
+                val tab = activeTab
+                if (tab != null && !tab.isHome && tab.bridge != null) {
+                    val raw = try { tab.bridge?.call("fetchFile", url, 60000L) } catch (_: Throwable) { null }
+                    if (raw != null && raw.isNotBlank() && raw != "null") {
+                        val pre = parsePageFetch(raw, url)
+                        if (pre != null) {
+                            saveDownloadBytes(url, pre.name, pre.mime, pre.bytes)
+                            return@launch
+                        }
+                    }
+                }
+                if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                    tip("Couldn't download that link")
+                    return@launch
+                }
+                // 3) plain connection with the page user agent and referer, following redirects
                 var current = url
                 var redirects = 0
                 var finalConn: HttpURLConnection? = null
+                val ua = pageUserAgent()
+                val ref = activeTab?.url ?: ""
                 while (true) {
                     val candidate = (URL(current).openConnection() as HttpURLConnection)
                     openConn = candidate
                     candidate.connectTimeout = 15000
                     candidate.readTimeout = 30000
                     candidate.instanceFollowRedirects = false
-                    candidate.setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile; rv:137.0) Gecko/137.0 Firefox/137.0")
+                    candidate.setRequestProperty("User-Agent", ua)
+                    if (ref.startsWith("http")) candidate.setRequestProperty("Referer", ref)
                     val code = withContext(Dispatchers.IO) { candidate.responseCode }
                     if (code in 300..399 && redirects < 5) {
                         val loc = candidate.getHeaderField("Location")
@@ -1697,12 +1728,15 @@ class AuroraBrowser(private val app: Context) {
                 val code = c.responseCode
                 if (code !in 200..299) throw IllegalStateException("HTTP $code")
                 val ctype = (c.contentType ?: "").substringBefore(';').trim()
-                val mime = ctype.ifBlank { mimeFromUrl(url) }
                 val disp = c.getHeaderField("Content-Disposition")
-                var name = parseDispositionName(disp) ?: nameFromUrl(url) ?: ("download_" + System.currentTimeMillis())
+                var name = parseDispositionName(disp) ?: nameFromUrl(current) ?: nameFromUrl(url) ?: ("download_" + System.currentTimeMillis())
                 if (name.isBlank()) name = "download_" + System.currentTimeMillis()
-                if (mime == "application/pdf" && !name.lowercase().endsWith(".pdf")) name += ".pdf"
                 name = sanitizeFileName(name)
+                if (!name.contains('.')) {
+                    val ext = Downloads.extForMime(ctype) ?: Downloads.extForMime(mimeFromUrl(url))
+                    if (ext != null) name = sanitizeFileName("$name.$ext")
+                }
+                val mime = Downloads.mimeFor(name, ctype)
                 val len = c.contentLengthLong
                 val entry = DownloadEntry(
                     id = UUID.randomUUID().toString(),
@@ -1739,14 +1773,114 @@ class AuroraBrowser(private val app: Context) {
                 entry.progress = 1f
                 entry.status = "done"
                 store.updateDownload(entry)
-                DownloadNotify.done(app, nid, name, saved.path)
+                DownloadNotify.done(app, nid, name, saved.path, saved.uriString, mime)
                 tip("Saved to ${saved.path}")
             } catch (e: Throwable) {
                 tip("Download failed")
+                Log.i(TAG, "download failed url=$url err=${e.message}")
             } finally {
                 try { openConn?.disconnect() } catch (_: Throwable) {}
             }
         }
+    }
+
+    private fun decodeDataUrl(url: String): PreparedDownload? {
+        return try {
+            val comma = url.indexOf(',')
+            if (comma < 0) return null
+            val meta = url.substring(5, comma)
+            val payload = url.substring(comma + 1)
+            val declared = meta.substringBefore(';').ifBlank { "text/plain" }
+            val bytes = if (meta.contains(";base64", true)) {
+                android.util.Base64.decode(payload, android.util.Base64.DEFAULT)
+            } else {
+                URLDecoder.decode(payload, "UTF-8").toByteArray(Charsets.UTF_8)
+            }
+            if (bytes.isEmpty()) return null
+            val ext = Downloads.extForMime(declared) ?: "bin"
+            val name = sanitizeFileName("download-" + System.currentTimeMillis() + "." + ext)
+            PreparedDownload(name, Downloads.mimeFor(name, declared), bytes)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun parsePageFetch(raw: String, url: String): PreparedDownload? {
+        return try {
+            val o = JSONObject(raw)
+            if (!o.optBoolean("ok", false)) return null
+            val b64 = o.optString("b64", "")
+            if (b64.isBlank()) return null
+            val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+            if (bytes.isEmpty()) return null
+            val finalUrl = o.optString("finalUrl", url)
+            val cd = o.optString("cd", "")
+            var name = parseDispositionName(cd) ?: nameFromUrl(finalUrl) ?: nameFromUrl(url) ?: ("download-" + System.currentTimeMillis())
+            name = sanitizeFileName(name)
+            if (!name.contains('.')) {
+                val ext = Downloads.extForMime(o.optString("mime", "")) ?: "bin"
+                name = sanitizeFileName("$name.$ext")
+            }
+            val mime = Downloads.mimeFor(name, o.optString("mime", ""))
+            PreparedDownload(name, mime, bytes)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private suspend fun saveDownloadBytes(url: String, name: String, mime: String, bytes: ByteArray) {
+        val entry = DownloadEntry(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            url = url,
+            mime = mime,
+            uriString = "",
+            path = "Downloads/Aurora/$name",
+            time = System.currentTimeMillis(),
+            totalBytes = bytes.size.toLong(),
+            status = "downloading"
+        )
+        store.addDownload(entry)
+        val nid = entry.id.hashCode()
+        DownloadNotify.progress(app, nid, name, -1)
+        tip("Downloading $name")
+        try {
+            val saved = withContext(Dispatchers.IO) {
+                Downloads.saveStream(app, name, mime, ByteArrayInputStream(bytes)) { done, total ->
+                    if (total > 0) entry.total = total
+                    entry.progress = if (entry.total > 0) (done.toFloat() / entry.total).coerceIn(0f, 1f) else 0f
+                }
+            }
+            entry.uriString = saved.uriString
+            entry.path = saved.path
+            if (saved.size > 0) entry.total = saved.size
+            entry.progress = 1f
+            entry.status = "done"
+            store.updateDownload(entry)
+            DownloadNotify.done(app, nid, name, saved.path, saved.uriString, mime)
+            tip("Saved to ${saved.path}")
+        } catch (e: Throwable) {
+            entry.status = "failed"
+            store.updateDownload(entry)
+            DownloadNotify.failed(app, nid, name)
+            tip("Download failed")
+        }
+    }
+
+    private suspend fun pageUserAgent(): String {
+        val tab = activeTab
+        if (tab != null && !tab.isHome && tab.bridge != null) {
+            try {
+                val raw = withTimeoutOrNull(800) { tab.bridge?.call("userAgent", "", 800L) }
+                if (raw != null && raw.isNotBlank() && raw != "null") {
+                    val o = JSONObject(raw)
+                    val ua = o.optString("ua", "")
+                    if (ua.isNotBlank()) return ua
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        return "Mozilla/5.0 (Android 14; Mobile; rv:137.0) Gecko/137.0 Firefox/137.0"
     }
 
     // ---- page tools ----
@@ -2182,9 +2316,7 @@ private fun nameFromUrl(url: String): String? {
 
 private fun mimeFromUrl(url: String): String {
     return try {
-        val ext = Uri.parse(url).path?.substringAfterLast('.', "")?.lowercase() ?: ""
-        if (ext.isBlank()) "application/octet-stream"
-        else MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+        Downloads.mimeFor(nameFromUrl(url) ?: "", "")
     } catch (_: Throwable) {
         "application/octet-stream"
     }

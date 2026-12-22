@@ -61,10 +61,24 @@ object DownloadNotify {
         }
     }
 
-    fun done(ctx: Context, id: Int, name: String, path: String) {
+    fun done(ctx: Context, id: Int, name: String, path: String, uriString: String = "", mime: String = "") {
         try {
             val b = base(ctx, "Download complete", "$name saved to $path")
             b.setProgress(0, 0, false)
+            b.setAutoCancel(true)
+            val openIntent = if (uriString.isNotBlank()) Downloads.viewIntent(ctx, uriString, mime, name) else null
+            if (openIntent != null) {
+                try {
+                    val open = PendingIntent.getActivity(
+                        ctx,
+                        id + 7,
+                        openIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    b.setContentIntent(open)
+                } catch (_: Throwable) {
+                }
+            }
             post(ctx, id, b)
         } catch (_: Throwable) {
         }

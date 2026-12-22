@@ -46,6 +46,10 @@ Never set up for Google Play. Not built yet: profiles, sync.
 - Private new tab page is a Chrome-style incognito card: "You've gone Incognito", what private tabs keep and don't keep (history, cookies and site data not saved; downloads and bookmarks still saved; network can still see visits) and a Close private tabs button
 - Tabs sheet puts private tabs in their own section headed by the spy icon and "Private tabs", draws private cards in graphite with the spy icon, and has a Close all private tabs button; the + Private tab button stays
 - The spy icon is a drawn vector icon, no remote asset; the private tab lock and screenshots-off in private tabs stay as they were
+- Downloads open when tapped: tapping a row in the Downloads sheet (or the finished notification) opens the file with the app that handles its real type, a content URI with read permission, the right mime worked out by extension (.apk, .zip, .pdf, .mp4 and more win over a wrong server header) and a clear message if no app on the phone can open it
+- Download files are checked on save: the whole stream is written and closed, the size on disk is verified above zero, and the sheet keeps the real content URI (MediaStore Downloads on Android 10+, FileProvider below that) instead of a raw file path
+- .apk downloads open the installer, with the allow-install-from-Aurora flow when the phone blocks unknown sources yet
+- blob: and data: links download, and long-press link downloads fetch through the tab so its cookies and user agent go along; plain connections follow redirects with the page's user agent and referer
 - Page zoom: the More sheet has a Page zoom row with minus / plus buttons from 50% to 200% (steps of 25%), applied to pages through the page helper and remembered
 - Hide element: More sheet Hide element turns the page into a picker (highlight follows your finger, tap to hide that element); hidden elements are remembered per site and the More sheet shows "Show hidden on <site> (N)" to bring them back
 - Fullscreen video: a page that goes full screen (HTML5 video) now hides the status and navigation bars and restores them when it exits
