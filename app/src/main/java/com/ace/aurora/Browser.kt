@@ -252,6 +252,7 @@ class AuroraBrowser(private val app: Context) {
     var blockAdsOn by mutableStateOf(store.blockAds)
     var forceDarkOn by mutableStateOf(store.forceDark)
     var desktopDefault by mutableStateOf(store.desktop)
+    var linkMenu by mutableStateOf<LinkTarget?>(null)
 
     private var geckoView: GeckoView? = null
     private var rt: GeckoRuntime? = null
@@ -403,6 +404,31 @@ class AuroraBrowser(private val app: Context) {
 
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 startDownload(tab, response)
+            }
+
+            override fun onContextMenu(
+                session: GeckoSession,
+                screenX: Int,
+                screenY: Int,
+                element: GeckoSession.ContentDelegate.ContextElement
+            ) {
+                val link = element.linkUri
+                val src = element.srcUri
+                val url = when {
+                    !link.isNullOrBlank() -> link
+                    !src.isNullOrBlank() -> src
+                    else -> return
+                }
+                val kind = when {
+                    !link.isNullOrBlank() -> "link"
+                    element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE -> "image"
+                    element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO ||
+                        element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_AUDIO -> "media"
+                    else -> "link"
+                }
+                val label = (element.title ?: element.altText ?: "").trim()
+                linkMenu = LinkTarget(url, label, kind)
+                Log.i(TAG, "gecko: long press $kind $url")
             }
 
             override fun onCrash(session: GeckoSession) {
@@ -587,6 +613,50 @@ class AuroraBrowser(private val app: Context) {
     fun goBack() {
         val tab = activeTab ?: return
         if (!tab.isHome) tab.session?.goBack()
+    }
+
+    fun stopLoading() {
+        val tab = activeTab ?: return
+        try {
+            tab.session?.stop()
+        } catch (_: Throwable) {
+        }
+        tab.loading = false
+    }
+
+    fun closeAllTabs() {
+        ArrayList(tabs).forEach { t ->
+            try {
+                t.session?.close()
+            } catch (_: Throwable) {
+            }
+        }
+        tabs.clear()
+        val t = TabState(UUID.randomUUID().toString(), false)
+        tabs.add(t)
+        activeId = t.id
+    }
+
+    fun copyLink(url: String) {
+        try {
+            val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("link", url))
+            tip("Link copied")
+        } catch (_: Throwable) {
+            tip("Couldn't copy the link")
+        }
+    }
+
+    fun shareLink(url: String) {
+        try {
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, url)
+            }
+            app.startActivity(Intent.createChooser(i, "Share link").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+            tip("Couldn't open share")
+        }
     }
 
     fun goForward() {
@@ -967,6 +1037,7 @@ class AuroraBrowser(private val app: Context) {
     suspend fun screenshot(): String {
         val tab = activeTab ?: return "Nothing to capture"
         if (tab.isHome) return "Open a page first"
+        if (tab.isPrivate) return "Screenshots are off in private tabs"
         val gv = geckoView ?: return "Browser view not ready"
         val bmp = try {
             awaitBitmap(gv.capturePixels())

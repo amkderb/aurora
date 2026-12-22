@@ -69,7 +69,7 @@ fun HomeScreen(stats: HomeStats, recent: List<HistoryEntry>, onContinue: () -> U
             Spacer(Modifier.height(12.dp))
             StatsStrip(stats)
             Spacer(Modifier.height(12.dp))
-            FooterLine("AURORA 1.1 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            FooterLine("AURORA 1.4 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
             Spacer(Modifier.height(10.dp))
         }
     }

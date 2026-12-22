@@ -124,6 +124,56 @@ PY
   fi
 }
 
+# Long-press a link on the page: find a small node whose text matches a known link label.
+long_press_link() {
+  local file="$1"
+  local coords
+  coords=$(python3 - "$file" "$W" "$H" <<'PY'
+import sys, re, xml.etree.ElementTree as ET
+path, W, H = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+try:
+    root = ET.parse(path).getroot()
+except Exception:
+    print(''); sys.exit(0)
+cands = []
+for n in root.iter('node'):
+    txt = (n.get('text') or '').strip()
+    if not txt:
+        continue
+    if not any(k in txt for k in ('Next', 'Previous')):
+        continue
+    m = re.match(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', n.get('bounds') or '')
+    if not m:
+        continue
+    x1, y1, x2, y2 = (int(m.group(i)) for i in (1, 2, 3, 4))
+    if x2 <= x1 or y2 <= y1:
+        continue
+    area = (x2 - x1) * (y2 - y1)
+    if area > W * H * 0.25:
+        continue
+    cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+    if 0 <= cx < W and 300 < cy < H - 300:
+        cands.append((area, cx, cy))
+cands.sort()
+if cands:
+    print(f"{cands[0][1]} {cands[0][2]}")
+PY
+)
+  coords=$(echo "$coords" | tr -d '\r' | tail -1)
+  if [ -n "$coords" ]; then
+    local cx cy
+    cx=$(echo "$coords" | awk '{print $1}')
+    cy=$(echo "$coords" | awk '{print $2}')
+    adb shell input swipe "$cx" "$cy" "$cx" "$cy" 900 || true
+    sleep 2
+    echo "long-pressed link at $cx $cy" | tee -a "$OUT/taps.txt"
+    return 0
+  else
+    echo "NOT FOUND: [link node]" | tee -a "$OUT/taps.txt"
+    return 1
+  fi
+}
+
 tap_xy() {
   adb shell input tap "$1" "$2" || true
   sleep 1
@@ -239,6 +289,17 @@ shot 05-video-page 1
 dump_ui 05-video-page
 check "video page loaded" "HTML Video" "$OUT/05-video-page.xml"
 check "url replaced old address" "html5_video.asp" "$OUT/05-video-page.xml"
+check "reload button in address bar" "Reload page" "$OUT/05-video-page.xml"
+check "bookmark star in address bar" "Bookmark this page" "$OUT/05-video-page.xml"
+tap_text "Bookmark this page" exact || true
+sleep 2
+dump_ui 05b-bookmarked
+check "bookmark star toggles to remove" "Remove bookmark" "$OUT/05b-bookmarked.xml"
+tap_text "Reload page" exact || true
+sleep 10
+kb_off
+dump_ui 05c-reloaded
+check "reload keeps the page" "HTML Video" "$OUT/05c-reloaded.xml"
 
 # 5) Detect videos on the video page
 tap_nav 5
@@ -252,6 +313,32 @@ check "detect row shown" "VIDEO" "$OUT/06-detect-videos.xml"
 check "detect open button" "Open" "$OUT/06-detect-videos.xml"
 tap_text "Close" exact || adb shell input keyevent 4 || true
 sleep 1
+
+# 5b) Long-press a link opens the link menu
+dump_ui 06b-before-longpress
+long_press_link "$OUT/06b-before-longpress.xml" || true
+shot 06b-link-menu 1
+dump_ui 06b-link-menu
+check "link menu open in new tab" "Open in new tab" "$OUT/06b-link-menu.xml"
+check "link menu open in private" "Open in private" "$OUT/06b-link-menu.xml"
+check "link menu copy link" "Copy link" "$OUT/06b-link-menu.xml"
+check "link menu share link" "Share link" "$OUT/06b-link-menu.xml"
+adb shell input keyevent 4 || true
+sleep 2
+
+# 5c) System back navigates history instead of leaving the app, forward returns
+adb shell input keyevent 4 || true
+sleep 10
+kb_off
+shot 06c-back 1
+dump_ui 06c-back
+check "system back goes to previous page" "Example Domain" "$OUT/06c-back.xml"
+check "system back keeps app open" "Ask Pally" "$OUT/06c-back.xml"
+tap_nav 1
+sleep 8
+kb_off
+dump_ui 06d-forward
+check "forward returns to video page" "HTML Video" "$OUT/06d-forward.xml"
 
 # 6) Tabs sheet + new tab
 tap_nav 3
@@ -275,6 +362,17 @@ sleep 3
 shot 10-back-on-tab 1
 dump_ui 10-back-on-tab
 check "switched back to tab 1" "html5_video.asp" "$OUT/10-back-on-tab.xml"
+
+# 7b) Close all tabs from the tabs sheet
+tap_nav 3
+sleep 2
+dump_ui 10b-tabs-closeall
+check "tabs close all button" "Close all tabs" "$OUT/10b-tabs-closeall.xml"
+tap_text "Close all tabs" exact || true
+sleep 2
+shot 10c-closed-all 1
+dump_ui 10c-closed-all
+check "close all leaves one home tab" "AURORA" "$OUT/10c-closed-all.xml"
 
 # 8) Home button
 tap_nav 2

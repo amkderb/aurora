@@ -102,7 +102,10 @@ class MainActivity : ComponentActivity() {
         val i = DefaultBrowser.requestIntent(this)
         if (i != null) {
             try {
-                startActivity(i)
+                // Must be startActivityForResult: the permission controller reads getCallingPackage(),
+                // which is null with plain startActivity, and silently drops the role request.
+                @Suppress("DEPRECATION")
+                startActivityForResult(i, 1001)
                 return
             } catch (_: Throwable) {
             }
@@ -162,7 +165,10 @@ fun AuroraApp(
         }
     }
 
-    BackHandler(enabled = sheet.isNotBlank() || detect != null || findOpen || reader != null) {
+    val activeTabNow = browser.activeTab
+    val hasLinkMenu = browser.linkMenu != null
+    val canGoBackInPage = activeTabNow != null && !activeTabNow.isHome
+    BackHandler(enabled = sheet.isNotBlank() || detect != null || findOpen || reader != null || hasLinkMenu || canGoBackInPage) {
         when {
             sheet == "settings" -> sheet = "more"
             sheet.isNotBlank() -> sheet = ""
@@ -174,6 +180,11 @@ fun AuroraApp(
                 browser.clearFind()
             }
             reader != null -> reader = null
+            hasLinkMenu -> browser.linkMenu = null
+            canGoBackInPage -> {
+                val t = browser.activeTab
+                if (t != null && t.canBack) browser.goBack() else browser.goHome()
+            }
         }
     }
 
@@ -201,8 +212,12 @@ fun AuroraApp(
                 privateTab = active?.isPrivate == true,
                 loading = loading,
                 secure = active?.secure == true,
+                bookmarked = active != null && !active.isHome && browser.store.isBookmarked(active.url),
                 onGo = { text -> addrQuery = ""; browser.navigate(text) },
                 onAskPally = { browser.askPally() },
+                onReload = { dropAddressKeyboard(); browser.reload() },
+                onStop = { browser.stopLoading() },
+                onToggleBookmark = { dropAddressKeyboard(); browser.toggleBookmark() },
                 onFocusChange = {
                     addressFocused.value = it
                     if (!it) addrQuery = ""
@@ -360,7 +375,7 @@ fun AuroraApp(
             )
         }
 
-        val anySheet = sheet.isNotEmpty() || detect != null
+        val anySheet = sheet.isNotEmpty() || detect != null || browser.linkMenu != null
         AnimatedVisibility(visible = anySheet, enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
             Box(
                 Modifier.fillMaxSize().background(Color(0x99000000)).clickable(
@@ -369,8 +384,40 @@ fun AuroraApp(
                 ) {
                     sheet = ""
                     detect = null
+                    browser.linkMenu = null
                 }
             )
+        }
+
+        AnimatedVisibility(
+            visible = browser.linkMenu != null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            val target = browser.linkMenu
+            if (target != null) {
+                LinkSheet(
+                    target = target,
+                    onOpenNew = {
+                        browser.linkMenu = null
+                        browser.newTab(target.url)
+                    },
+                    onOpenPrivate = {
+                        browser.linkMenu = null
+                        browser.newTab(target.url, private = true)
+                    },
+                    onCopy = {
+                        browser.linkMenu = null
+                        browser.copyLink(target.url)
+                    },
+                    onShare = {
+                        browser.linkMenu = null
+                        browser.shareLink(target.url)
+                    },
+                    onClose = { browser.linkMenu = null }
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -510,6 +557,10 @@ fun AuroraApp(
                 },
                 onNewTab = { browser.newTab(); sheet = "" },
                 onNewPrivate = { browser.newTab(private = true); sheet = "" },
+                onCloseAll = {
+                    browser.closeAllTabs()
+                    sheet = ""
+                },
                 onClose = { sheet = "" }
             )
         }

@@ -177,7 +177,7 @@ fun MoreSheet(
             Text("\u203A", color = A.Muted, fontSize = 18.sp)
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 1.3 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 1.4 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

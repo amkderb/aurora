@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 1.3 (versionCode 5)
+- Package: `com.ace.aurora`, version 1.4 (versionCode 6)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,16 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 1.4
+
+- System back navigates the page history instead of leaving Aurora: back goes to the previous page in the tab, then to the home tab when there is nowhere left to go; sheets, find, reader and the link menu close first
+- Address bar now has a reload / stop button and a bookmark star right on the bar (tap to bookmark or remove the bookmark without opening More)
+- Long-press a link, image or media element for a link menu: Open in new tab, Open in private, Copy link, Share link
+- Tabs sheet has Close all tabs when more than one tab is open
+- Fix: Make Aurora default browser now opens the Android role dialog (the request is started with startActivityForResult so the system permission controller gets Aurora's package name; before it closed instantly with nothing shown)
+- Screenshots are off in private tabs
+- Home footer now shows the real version (was stuck on 1.1)
 
 ## What is new in 1.2
 

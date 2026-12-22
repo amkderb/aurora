@@ -1,5 +1,6 @@
 package com.ace.aurora
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,9 +38,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -67,8 +73,12 @@ fun AddressBar(
     privateTab: Boolean,
     loading: Boolean,
     secure: Boolean,
+    bookmarked: Boolean,
     onGo: (String) -> Unit,
     onAskPally: () -> Unit,
+    onReload: () -> Unit = {},
+    onStop: () -> Unit = {},
+    onToggleBookmark: () -> Unit = {},
     onFocusChange: (Boolean) -> Unit = {},
     onTextChange: (String) -> Unit = {},
     dismissTick: Int = 0
@@ -155,6 +165,27 @@ fun AddressBar(
                             }
                         }
                 )
+            }
+            if (address.isNotBlank()) {
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    Modifier.size(28.dp).clip(CircleShape).clickable { if (loading) onStop() else onReload() }
+                        .semantics { contentDescription = if (loading) "Stop loading" else "Reload page" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (loading) {
+                        Text("\u2715", color = A.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        ReloadIcon(A.Muted, Modifier.size(16.dp))
+                    }
+                }
+                Box(
+                    Modifier.size(28.dp).clip(CircleShape).clickable { onToggleBookmark() }
+                        .semantics { contentDescription = if (bookmarked) "Remove bookmark" else "Bookmark this page" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    StarIcon(if (bookmarked) A.Gold else A.Muted, filled = bookmarked, modifier = Modifier.size(17.dp))
+                }
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -278,6 +309,44 @@ fun NavBtn(label: String, modifier: Modifier = Modifier, badge: String? = null, 
         }
         Spacer(Modifier.height(3.dp))
         Text(label, color = A.Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun ReloadIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = w * 0.12f
+        drawArc(color = color, startAngle = -50f, sweepAngle = 300f, useCenter = false, topLeft = Offset(w * 0.14f, h * 0.14f), size = Size(w * 0.72f, h * 0.72f), style = Stroke(sw, cap = StrokeCap.Round))
+        val p = Path()
+        p.moveTo(w * 0.78f, h * 0.08f)
+        p.lineTo(w * 0.86f, h * 0.36f)
+        p.lineTo(w * 0.58f, h * 0.34f)
+        p.close()
+        drawPath(p, color)
+    }
+}
+
+@Composable
+fun StarIcon(color: Color, filled: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val p = Path()
+        val cx = w * 0.50f
+        val cy = h * 0.52f
+        val outer = w * 0.44f
+        val inner = outer * 0.44f
+        for (i in 0 until 10) {
+            val r = if (i % 2 == 0) outer else inner
+            val a = Math.toRadians((-90 + i * 36).toDouble())
+            val x = cx + (r * Math.cos(a)).toFloat()
+            val y = cy + (r * Math.sin(a)).toFloat()
+            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        }
+        p.close()
+        if (filled) drawPath(p, color) else drawPath(p, color, style = Stroke(w * 0.09f))
     }
 }
 

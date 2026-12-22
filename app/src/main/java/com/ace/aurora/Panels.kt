@@ -80,6 +80,7 @@ fun TabsSheet(
     onReopenClosed: () -> Unit,
     onNewTab: () -> Unit,
     onNewPrivate: () -> Unit,
+    onCloseAll: () -> Unit,
     onClose: () -> Unit
 ) {
     BaseSheet("Tabs", "${tabs.size} open", onClose) {
@@ -148,6 +149,73 @@ fun TabsSheet(
                 contentAlignment = Alignment.Center
             ) {
                 Text("Reopen closed tab ($closedCount)", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
+        if (tabs.size > 1) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onCloseAll() }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Close all tabs", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun LinkSheet(
+    target: LinkTarget,
+    onOpenNew: () -> Unit,
+    onOpenPrivate: () -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onClose: () -> Unit
+) {
+    val title = when (target.kind) {
+        "image" -> "Image"
+        "media" -> "Media"
+        else -> "Link"
+    }
+    val sub = if (target.label.isNotBlank()) target.label else target.url
+    BaseSheet(title, sub, onClose) {
+        Text(target.url, color = A.Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Emerald)
+                    .clickable { onOpenNew() }.padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Open in new tab", color = A.EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                    .clickable { onOpenPrivate() }.padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Open in private", color = A.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                    .clickable { onCopy() }.padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Copy link", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                    .clickable { onShare() }.padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Share link", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
     }
