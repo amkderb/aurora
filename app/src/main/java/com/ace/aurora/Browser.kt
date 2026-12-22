@@ -35,6 +35,7 @@ import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
@@ -606,11 +607,12 @@ class AuroraBrowser(private val app: Context) {
     }
 
     suspend fun loadInto(tab: TabState, url: String) {
+        val target = upgradeHttps(url)
         tab.isHome = false
-        tab.url = url
-        tab.title = titleForUrl(url)
+        tab.url = target
+        tab.title = titleForUrl(target)
         tab.error = ""
-        tab.secure = url.startsWith("https://")
+        tab.secure = target.startsWith("https://")
         if (!ensureEngine()) {
             tab.error = "The browser engine didn't start on this phone"
             return
@@ -619,11 +621,65 @@ class AuroraBrowser(private val app: Context) {
         tab.loading = true
         tab.progress = 5
         try {
-            tab.session?.loadUri(url)
+            tab.session?.loadUri(target)
         } catch (e: Throwable) {
             tab.error = "Couldn't open that link"
         }
         if (!tab.isPrivate) persistSession()
+    }
+
+    /** HTTPS-only: http:// links are opened over https when the host is not a local address. */
+    private fun upgradeHttps(url: String): String {
+        if (!store.httpsOnly) return url
+        val u = url.trim()
+        if (!u.startsWith("http://", ignoreCase = true)) return u
+        val rest = u.substring(7)
+        val host = rest.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':').lowercase()
+        if (host == "localhost" || host == "127.0.0.1" || host == "::1" || host.startsWith("10.") ||
+            host.startsWith("192.168.") || host.startsWith("169.254.") || host.endsWith(".local")) return u
+        return "https://" + rest
+    }
+
+    fun setHttpsOnly(on: Boolean) = store.setHttpsOnly(on)
+
+    fun toggleHttpsOnly() = store.setHttpsOnly(!store.httpsOnly)
+
+    /** Clears cookies and site storage for every host, like a browser's Clear browsing data. */
+    fun clearCookiesAndSiteData(): String {
+        val r = rt ?: AuroraGecko.runtime(app)
+        if (r == null) {
+            tip("The browser engine isn't ready yet")
+            return "The browser engine isn't ready yet"
+        }
+        return try {
+            val flags = StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.DOM_STORAGES
+            r.storageController.clearData(flags)
+            tip("Cookies and site data cleared")
+            "Cookies and site data cleared"
+        } catch (e: Throwable) {
+            val msg = "Couldn't clear cookies: ${e.message}"
+            tip(msg)
+            msg
+        }
+    }
+
+    /** Clears the page and image caches. */
+    fun clearCache(): String {
+        val r = rt ?: AuroraGecko.runtime(app)
+        if (r == null) {
+            tip("The browser engine isn't ready yet")
+            return "The browser engine isn't ready yet"
+        }
+        return try {
+            val flags = StorageController.ClearFlags.ALL_CACHES
+            r.storageController.clearData(flags)
+            tip("Cache cleared")
+            "Cache cleared"
+        } catch (e: Throwable) {
+            val msg = "Couldn't clear cache: ${e.message}"
+            tip(msg)
+            msg
+        }
     }
 
     fun navigate(input: String) {

@@ -28,6 +28,8 @@ class AuroraStore(private val ctx: Context) {
         private set
     var privateLock: Boolean = prefs.getBoolean("private_lock", false)
         private set
+    var httpsOnly: Boolean = prefs.getBoolean("https_only", false)
+        private set
     val allowedSites = mutableStateListOf<String>()
     val desktopSites = mutableStateListOf<String>()
     val shortcuts = mutableStateListOf<HomeShortcut>()
@@ -356,6 +358,7 @@ class AuroraStore(private val ctx: Context) {
         shortcuts.forEach { sc.put(JSONObject().put("l", it.label).put("u", it.url)) }
         root.put("shortcuts", sc)
         root.put("privateLock", privateLock)
+        root.put("httpsOnly", httpsOnly)
         return root.toString()
     }
 
@@ -462,6 +465,7 @@ class AuroraStore(private val ctx: Context) {
                 }
             }
             if (root.has("privateLock")) setPrivateLock(root.optBoolean("privateLock", false))
+            if (root.has("httpsOnly")) setHttpsOnly(root.optBoolean("httpsOnly", false))
             "Backup restored"
         } catch (e: Throwable) {
             "Restore failed: ${e.message}"
@@ -497,6 +501,11 @@ class AuroraStore(private val ctx: Context) {
     fun setDesktop(on: Boolean) {
         desktop = on
         prefs.edit().putBoolean("desktop", on).apply()
+    }
+
+    fun setHttpsOnly(on: Boolean) {
+        httpsOnly = on
+        prefs.edit().putBoolean("https_only", on).apply()
     }
 
     // ---- history ----

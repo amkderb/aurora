@@ -57,8 +57,12 @@ fun SettingsSheet(
     importBusy: Boolean,
     isDefaultBrowser: Boolean,
     privateLock: Boolean = false,
+    httpsOnly: Boolean = false,
     deviceSecure: Boolean = false,
     onTogglePrivateLock: () -> Unit = {},
+    onToggleHttpsOnly: () -> Unit = {},
+    onClearCookies: () -> Unit = {},
+    onClearCache: () -> Unit = {},
     onTestNotification: () -> Unit = {},
     onSetDefaultBrowser: () -> Unit,
     onEngine: (String) -> Unit,
@@ -189,6 +193,33 @@ fun SettingsSheet(
             }
             Text("\u203A", color = A.Muted, fontSize = 18.sp)
         }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                .clickable { onToggleHttpsOnly() }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GlobeIcon(if (httpsOnly) A.Emerald else A.Gold, Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("HTTPS-only", color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (httpsOnly) "http:// links are upgraded to https"
+                    else "http:// links stay as typed",
+                    color = A.Muted,
+                    fontSize = 11.sp
+                )
+            }
+            Text(if (httpsOnly) "ON" else "OFF", color = if (httpsOnly) A.Emerald else A.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.width(44.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (httpsOnly) A.Emerald else Color(0xFF283446)),
+                contentAlignment = if (httpsOnly) Alignment.CenterEnd else Alignment.CenterStart
+            ) {
+                Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (httpsOnly) A.EmeraldDeep else A.Muted))
+            }
+        }
         Spacer(Modifier.height(18.dp))
         Text("BACKUP", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
@@ -264,6 +295,22 @@ fun SettingsSheet(
             contentAlignment = Alignment.Center
         ) {
             Text("Clear history ($historyCount pages)", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onClearCookies() }.padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Clear cookies and site data", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onClearCache() }.padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Clear cache", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
         Spacer(Modifier.height(18.dp))
         Text("CUSTOM SEARCH ENGINE", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
@@ -343,7 +390,7 @@ fun SettingsSheet(
             Text("Add search engine", color = A.Emerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         Spacer(Modifier.height(12.dp))
-        FooterLine("Aurora 1.9 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 2.0 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

@@ -266,8 +266,11 @@ fun AuroraApp(
                 onTextChange = { addrQuery = it },
                 dismissTick = kbTick
             )
-            val suggestionList = if (addressFocused.value && addrQuery.isNotBlank() && addrQuery != addr) browser.suggestions(addrQuery) else emptyList()
-            if (suggestionList.isNotEmpty()) {
+            val showSuggest = addressFocused.value && addrQuery.isNotBlank() && addrQuery != addr
+            val suggestionList = if (showSuggest) browser.suggestions(addrQuery) else emptyList()
+            if (showSuggest) {
+                val q = addrQuery.trim()
+                val engineName = browser.store.engineLabel(browser.store.searchEngine)
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(16.dp))
                         .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(16.dp))
@@ -286,6 +289,20 @@ fun AuroraApp(
                                 Text(s.title, color = A.Text, fontSize = 13.sp, maxLines = 1)
                                 Text(s.url, color = A.Muted, fontSize = 10.sp, maxLines = 1)
                             }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            dropAddressKeyboard()
+                            if (q.isNotEmpty()) browser.navigate(q)
+                        }.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GlobeIcon(A.Emerald, Modifier.size(14.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Search $engineName for \"$q\"", color = A.Emerald, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text("Or enter a link like example.com", color = A.Muted, fontSize = 10.sp, maxLines = 1)
                         }
                     }
                 }
@@ -410,6 +427,15 @@ fun AuroraApp(
                         onSeeBookmarks = {
                             dropAddressKeyboard()
                             sheet = "bookmarks"
+                        },
+                        reading = browser.store.readingList,
+                        onReading = { item ->
+                            dropAddressKeyboard()
+                            browser.openUrlInActiveTab(item.url)
+                        },
+                        onSeeReading = {
+                            dropAddressKeyboard()
+                            sheet = "readinglist"
                         },
                         onPrivate = {
                             dropAddressKeyboard()
@@ -716,6 +742,7 @@ fun AuroraApp(
                 importBusy = importBusy,
                 isDefaultBrowser = isDefaultBrowser,
                 privateLock = browser.store.privateLock,
+                httpsOnly = browser.store.httpsOnly,
                 deviceSecure = deviceSecure,
                 onTogglePrivateLock = {
                     if (!browser.store.privateLock && !deviceSecure) {
@@ -725,6 +752,12 @@ fun AuroraApp(
                         tip(if (browser.store.privateLock) "Private tabs are locked" else "Private tab lock off")
                     }
                 },
+                onToggleHttpsOnly = {
+                    browser.toggleHttpsOnly()
+                    tip(if (browser.store.httpsOnly) "HTTPS-only on" else "HTTPS-only off")
+                },
+                onClearCookies = { scope.launch { tip(browser.clearCookiesAndSiteData()) } },
+                onClearCache = { scope.launch { tip(browser.clearCache()) } },
                 onTestNotification = {
                     DownloadNotify.done(ctx, 9001, "aurora-test.pdf", "Downloads/Aurora")
                     tip("Test notification sent")

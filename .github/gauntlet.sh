@@ -245,7 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 1.9" "AURORA 1.9" "$OUT/01-home.xml"
+check "home version 2.0" "AURORA 2.0" "$OUT/01-home.xml"
 check "home private button" "Private" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
@@ -294,9 +294,15 @@ dump_ui 03b-settings
 check "settings sheet search engine" "SEARCH ENGINE" "$OUT/03b-settings.xml"
 check "settings export backup" "Export backup" "$OUT/03b-settings.xml"
 check "settings restore backup" "Restore backup" "$OUT/03b-settings.xml"
-check "settings import chrome" "Import from Chrome" "$OUT/03b-settings.xml"
-check "settings import bookmarks file" "Bookmarks.html" "$OUT/03b-settings.xml"
-check "settings import history file" "History.json" "$OUT/03b-settings.xml"
+check "settings https only row" "HTTPS-only" "$OUT/03b-settings.xml"
+tap_text "HTTPS-only" exact || true
+sleep 2
+dump_ui 03b2-https-only
+check "https only toggles on" "http:// links are upgraded to https" "$OUT/03b2-https-only.xml"
+tap_text "HTTPS-only" exact || true
+sleep 2
+dump_ui 03b3-https-off
+check "https only toggles off" "http:// links stay as typed" "$OUT/03b3-https-off.xml"
 check "settings default browser section" "DEFAULT BROWSER" "$OUT/03b-settings.xml"
 check "settings default browser status off" "Aurora isn't your default browser" "$OUT/03b-settings.xml"
 check "settings default browser button" "Make Aurora default browser" "$OUT/03b-settings.xml"
@@ -318,12 +324,23 @@ dump_ui 03e-settings-back
 check "settings back after role dialog" "Aurora isn't your default browser" "$OUT/03e-settings-back.xml"
 # Custom search engine section at the bottom of Settings: scroll to it, add one and check it shows up
 adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 25 / 100)) 300 || true
+sleep 1
+adb shell input swipe $((W / 2)) $((H * 70 / 100)) $((W / 2)) $((H * 35 / 100)) 300 || true
 sleep 2
 dump_ui 03f-settings-custom
 check "settings custom search section" "CUSTOM SEARCH ENGINE" "$OUT/03f-settings-custom.xml"
 check "settings engine name field" "Engine name" "$OUT/03f-settings-custom.xml"
 check "settings engine url field" "Engine URL" "$OUT/03f-settings-custom.xml"
 check "settings add search engine button" "Add search engine" "$OUT/03f-settings-custom.xml"
+check "settings import chrome" "Import from Chrome" "$OUT/03f-settings-custom.xml"
+check "settings import bookmarks file" "Bookmarks.html" "$OUT/03f-settings-custom.xml"
+check "settings import history file" "History.json" "$OUT/03f-settings-custom.xml"
+check "settings clear cookies button" "Clear cookies and site data" "$OUT/03f-settings-custom.xml"
+check "settings clear cache button" "Clear cache" "$OUT/03f-settings-custom.xml"
+tap_text "Clear cache" exact || true
+sleep 2
+tap_text "Clear cookies and site data" exact || true
+sleep 2
 tap_text "Engine name" contains || true
 sleep 1
 adb shell input text "Test" || true
@@ -608,6 +625,15 @@ sleep 3
 shot 08-newtab 1
 dump_ui 08-newtab
 check "new tab opens home" "AURORA" "$OUT/08-newtab.xml"
+tap_text "Address bar" contains || tap_xy $((W * 35 / 100)) 150
+sleep 2
+adb shell input text "aurora" || true
+sleep 2
+dump_ui 08b-suggest
+check "address search suggestion" "Search DuckDuckGo for" "$OUT/08b-suggest.xml"
+check "address suggestion hint" "Or enter a link" "$OUT/08b-suggest.xml"
+kb_off
+sleep 1
 
 # 7) Back to the tabs list: two open, then switch to the video tab
 tap_nav 3
@@ -654,9 +680,18 @@ shot 11-home-again 1
 dump_ui 11-home-again
 check "home button returns home" "AURORA" "$OUT/11-home-again.xml"
 check "home edit shortcuts button" "Edit shortcuts" "$OUT/11-home-again.xml"
-check "home clear recent button" "Clear recent" "$OUT/11-home-again.xml"
 check "home bookmarks card" "BOOKMARKS" "$OUT/11-home-again.xml"
 check "home see all bookmarks" "See all" "$OUT/11-home-again.xml"
+# 2.0: scroll the home screen down to the READ LATER card and RECENT
+adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 400 || true
+sleep 2
+shot 11c-home-lower 1
+dump_ui 11c-home-lower
+check "home reading card" "READ LATER" "$OUT/11c-home-lower.xml"
+check "home reading see all" "See reading list" "$OUT/11c-home-lower.xml"
+check "home clear recent button" "Clear recent" "$OUT/11c-home-lower.xml"
+adb shell input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 80 / 100)) 400 || true
+sleep 2
 tap_text "Edit shortcuts" exact || true
 sleep 2
 shot 11b-shortcuts 1

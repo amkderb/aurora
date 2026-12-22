@@ -63,6 +63,9 @@ fun HomeScreen(
     bookmarks: List<Bookmark> = emptyList(),
     onBookmark: (Bookmark) -> Unit = {},
     onSeeBookmarks: () -> Unit = {},
+    reading: List<ReadingItem> = emptyList(),
+    onReading: (ReadingItem) -> Unit = {},
+    onSeeReading: () -> Unit = {},
     onPrivate: () -> Unit = {}
 ) {
     Box(
@@ -82,6 +85,10 @@ fun HomeScreen(
                 Spacer(Modifier.height(12.dp))
                 BookmarksRow(bookmarks, onBookmark, onSeeBookmarks)
             }
+            if (reading.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                ReadingRow(reading, onReading, onSeeReading)
+            }
             if (recent.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 RecentRow(recent, onRecent, onClearRecent)
@@ -89,7 +96,7 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             StatsStrip(stats)
             Spacer(Modifier.height(12.dp))
-            FooterLine("AURORA 1.9 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            FooterLine("AURORA 2.0 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -318,6 +325,47 @@ fun BookmarksRow(items: List<Bookmark>, onOpen: (Bookmark) -> Unit, onSeeAll: ()
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(bm.url, color = A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReadingRow(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onSeeAll: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
+            .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("READ LATER", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.clip(RoundedCornerShape(10.dp))
+                    .semantics { contentDescription = "See reading list" }
+                    .clickable { onSeeAll() }.padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text("See all", color = A.Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        items.take(4).forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(item) }
+                    .padding(vertical = 7.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(A.Gold))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        item.title.ifBlank { item.url },
+                        color = A.Text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(item.url, color = A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -3,6 +3,7 @@ package com.ace.aurora
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1069,6 +1070,25 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 Text(if (copied) "Copied" else "Copy text", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(chip).border(1.dp, line, RoundedCornerShape(12.dp))
+                    .semantics { contentDescription = "Share article text" }
+                    .clickable {
+                        try {
+                            val i = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, article.title)
+                                putExtra(Intent.EXTRA_TEXT, article.title + "\n\n" + article.text)
+                            }
+                            ctx.startActivity(Intent.createChooser(i, "Share article").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Throwable) {
+                        }
+                    }.padding(horizontal = 10.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Share text", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
         Column(
