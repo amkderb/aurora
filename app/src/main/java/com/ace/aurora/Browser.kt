@@ -722,6 +722,27 @@ class AuroraBrowser(private val app: Context) {
         persistSession()
     }
 
+    fun closeOtherTabs() {
+        val keep = activeTab ?: return
+        if (tabs.size <= 1) return
+        ArrayList(tabs).forEach { t ->
+            if (t.id != keep.id) {
+                if (!t.isHome && !t.isPrivate && t.url.startsWith("http")) {
+                    closedTabs.add(0, ClosedTab(t.url, t.title.ifBlank { titleForUrl(t.url) }))
+                    while (closedTabs.size > 10) closedTabs.removeAt(closedTabs.size - 1)
+                }
+                try {
+                    t.session?.close()
+                } catch (_: Throwable) {
+                }
+                tabs.remove(t)
+            }
+        }
+        activeId = keep.id
+        persistSession()
+        tip("Other tabs closed")
+    }
+
     fun copyLink(url: String) {
         try {
             val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -1039,8 +1060,37 @@ class AuroraBrowser(private val app: Context) {
     }
 
     fun removeBookmark(url: String) = store.removeBookmark(url)
+
+    fun addBookmark(title: String, url: String): Boolean {
+        val ok = store.addBookmarkManual(title, url)
+        tip(if (ok) "Bookmark saved" else "Enter a link first")
+        return ok
+    }
+
+    fun editBookmark(oldUrl: String, title: String, url: String): Boolean {
+        val ok = store.updateBookmark(oldUrl, title, url)
+        tip(if (ok) "Bookmark updated" else "Bookmark not found")
+        return ok
+    }
+
     fun removeHistoryEntry(url: String) = store.removeHistory(url)
     fun clearHistory() = store.clearHistory()
+
+    fun clearHistoryLastHour() {
+        store.clearHistorySince(System.currentTimeMillis() - 3600_000L)
+        tip("Cleared history from the last hour")
+    }
+
+    fun clearHistoryToday() {
+        val cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        store.clearHistorySince(cal.timeInMillis)
+        tip("Cleared today's history")
+    }
+
     fun clearFinishedDownloads() = store.clearFinishedDownloads()
 
     // ---- reading list ----
@@ -1171,6 +1221,15 @@ class AuroraBrowser(private val app: Context) {
         }
         store.removeDownload(e)
         tip("File deleted")
+    }
+
+    fun retryDownload(e: DownloadEntry) {
+        if (e.url.isBlank()) {
+            tip("No link saved for this file")
+            return
+        }
+        store.removeDownload(e)
+        downloadLink(e.url)
     }
 
     /** Downloads a link or image straight into Downloads/Aurora with our own progress entry and notification. */

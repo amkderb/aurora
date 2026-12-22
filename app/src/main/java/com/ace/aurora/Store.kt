@@ -388,6 +388,12 @@ class AuroraStore(private val ctx: Context) {
         saveHistory()
     }
 
+    @Synchronized
+    fun clearHistorySince(sinceMs: Long) {
+        history.removeAll { it.time >= sinceMs }
+        saveHistory()
+    }
+
     private fun saveHistory() {
         try {
             val arr = JSONArray()
@@ -433,6 +439,46 @@ class AuroraStore(private val ctx: Context) {
     fun removeBookmark(url: String) {
         bookmarks.removeAll { it.url == url }
         saveBookmarks()
+    }
+
+    @Synchronized
+    fun addBookmarkManual(rawTitle: String, rawUrl: String): Boolean {
+        val u = fixBookmarkUrl(rawUrl)
+        if (u.isBlank()) return false
+        val title = rawTitle.trim().take(140).ifBlank { titleForUrl(u) }
+        bookmarks.removeAll { it.url == u }
+        bookmarks.add(0, Bookmark(u, title, System.currentTimeMillis()))
+        saveBookmarks()
+        return true
+    }
+
+    @Synchronized
+    fun updateBookmark(oldUrl: String, rawTitle: String, rawUrl: String): Boolean {
+        val idx = bookmarks.indexOfFirst { it.url == oldUrl }
+        if (idx < 0) return false
+        val u = fixBookmarkUrl(rawUrl)
+        if (u.isBlank()) return false
+        val old = bookmarks[idx]
+        val title = rawTitle.trim().take(140).ifBlank { titleForUrl(u) }
+        bookmarks[idx] = Bookmark(u, title, old.time)
+        val seen = HashSet<String>()
+        val kept = ArrayList<Bookmark>()
+        for (b in bookmarks) {
+            if (seen.add(b.url)) kept.add(b)
+        }
+        if (kept.size != bookmarks.size) {
+            bookmarks.clear()
+            bookmarks.addAll(kept)
+        }
+        saveBookmarks()
+        return true
+    }
+
+    private fun fixBookmarkUrl(raw: String): String {
+        var u = raw.trim()
+        if (u.isBlank()) return ""
+        if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
+        return u
     }
 
     fun isBookmarked(url: String): Boolean = bookmarks.any { it.url == url }

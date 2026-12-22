@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +86,7 @@ fun TabsSheet(
     onNewTab: () -> Unit,
     onNewPrivate: () -> Unit,
     onCloseAll: () -> Unit,
+    onCloseOthers: () -> Unit = {},
     onClose: () -> Unit
 ) {
     var q by remember { mutableStateOf("") }
@@ -137,12 +139,21 @@ fun TabsSheet(
         }
         if (tabs.size > 1) {
             Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
-                    .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onCloseAll() }.padding(vertical = 11.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("Close all tabs", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                        .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onCloseOthers() }.padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Close other tabs", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                        .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onCloseAll() }.padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Close all tabs", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
             }
         }
     }
@@ -297,6 +308,7 @@ fun DownloadsSheet(
     onOpen: (DownloadEntry) -> Unit,
     onShare: (DownloadEntry) -> Unit = {},
     onDelete: (DownloadEntry) -> Unit = {},
+    onRetry: (DownloadEntry) -> Unit = {},
     onClear: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -320,7 +332,7 @@ fun DownloadsSheet(
                     val status = when (e.status) {
                         "downloading" -> "Downloading\u2026 ${(e.progress * 100).toInt()}%"
                         "done" -> "Saved \u00b7 ${fmtSize(e.total)} \u00b7 ${fmtTime(e.time)}"
-                        else -> "Failed \u00b7 tap to see where it was meant to go"
+                        else -> "Failed \u00b7 tap Retry to try again"
                     }
                     Text(status, color = if (e.status == "done") A.Emerald else A.Muted, fontSize = 11.sp)
                     if (e.status == "downloading") {
@@ -334,6 +346,17 @@ fun DownloadsSheet(
                     }
                     Spacer(Modifier.height(4.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (e.status != "done" && e.status != "downloading") {
+                            Text(
+                                "Retry",
+                                color = A.Emerald,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onRetry(e) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
                         Text(
                             "Share file",
                             color = A.Gold,
@@ -395,37 +418,157 @@ fun SheetSearchField(query: String, placeholder: String, onChange: (String) -> U
 }
 
 @Composable
-fun BookmarksSheet(items: List<Bookmark>, onOpen: (Bookmark) -> Unit, onRemove: (Bookmark) -> Unit, onClose: () -> Unit) {
+fun BookmarksSheet(
+    items: List<Bookmark>,
+    onOpen: (Bookmark) -> Unit,
+    onRemove: (Bookmark) -> Unit,
+    onEdit: (String, String, String) -> Boolean = { _, _, _ -> false },
+    onAdd: (String, String) -> Boolean = { _, _ -> false },
+    onClose: () -> Unit
+) {
     var q by remember { mutableStateOf("") }
+    var editingUrl by remember { mutableStateOf("") }
+    var adding by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    val inEditor = editingUrl.isNotBlank() || adding
     val needle = q.trim().lowercase()
     val shown = if (needle.isEmpty()) items else items.filter {
         it.title.lowercase().contains(needle) || it.url.lowercase().contains(needle)
     }
     BaseSheet("Bookmarks", if (items.isEmpty()) "" else "${shown.size} of ${items.size} saved", onClose) {
-        if (items.isEmpty()) {
-            Text("No bookmarks yet. Open More on a page and tap Bookmark.", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
-        } else {
-            SheetSearchField(q, "Search bookmarks") { q = it }
+        if (inEditor) {
+            Text(
+                if (adding) "ADD BOOKMARK" else "EDIT BOOKMARK",
+                color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold
+            )
             Spacer(Modifier.height(8.dp))
-            if (shown.isEmpty()) {
-                Text("No matching bookmarks", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (title.isEmpty()) Text("Bookmark name", color = A.Muted, fontSize = 13.sp, maxLines = 1)
+                    BasicTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = A.Text, fontSize = 13.sp),
+                        cursorBrush = SolidColor(A.Emerald),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Bookmark name" }
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (url.isEmpty()) Text("Bookmark link (example.com)", color = A.Muted, fontSize = 13.sp, maxLines = 1)
+                    BasicTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = A.Text, fontSize = 13.sp),
+                        cursorBrush = SolidColor(A.Emerald),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Bookmark link" }
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Emerald)
+                        .clickable {
+                            val ok = if (adding) onAdd(title, url) else onEdit(editingUrl, title, url)
+                            if (ok) {
+                                adding = false
+                                editingUrl = ""
+                                title = ""
+                                url = ""
+                            }
+                        }.padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Save bookmark", color = A.EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                        .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                        .clickable {
+                            adding = false
+                            editingUrl = ""
+                            title = ""
+                            url = ""
+                        }.padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Cancel", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
+        } else {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                    .border(1.dp, A.Emerald, RoundedCornerShape(14.dp))
+                    .clickable {
+                        adding = true
+                        editingUrl = ""
+                        title = ""
+                        url = ""
+                    }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Add bookmark", color = A.Emerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            if (items.isEmpty()) {
+                Text(
+                    "No bookmarks yet. Tap Add bookmark, or open More on a page and tap Bookmark.",
+                    color = A.Muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(vertical = 14.dp)
+                )
             } else {
-                shown.take(60).forEach { bm ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
-                            .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
-                            .clickable { onOpen(bm) }.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(bm.title.ifBlank { bm.url }, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(bm.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Box(
-                            Modifier.size(30.dp).clip(CircleShape).clickable { onRemove(bm) },
-                            contentAlignment = Alignment.Center
+                SheetSearchField(q, "Search bookmarks") { q = it }
+                Spacer(Modifier.height(8.dp))
+                if (shown.isEmpty()) {
+                    Text("No matching bookmarks", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
+                } else {
+                    shown.take(60).forEach { bm ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
+                                .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                                .clickable { onOpen(bm) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("\u2715", color = A.Muted, fontSize = 13.sp)
+                            Column(Modifier.weight(1f)) {
+                                Text(bm.title.ifBlank { bm.url }, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(bm.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(
+                                "Edit",
+                                color = A.Gold,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                                    .semantics { contentDescription = "Edit bookmark" }
+                                    .clickable {
+                                        adding = false
+                                        editingUrl = bm.url
+                                        title = bm.title
+                                        url = bm.url
+                                    }.padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                            Box(
+                                Modifier.size(30.dp).clip(CircleShape).clickable { onRemove(bm) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("\u2715", color = A.Muted, fontSize = 13.sp)
+                            }
                         }
                     }
                 }
@@ -440,6 +583,8 @@ fun HistorySheet(
     onOpen: (HistoryEntry) -> Unit,
     onRemove: (HistoryEntry) -> Unit = {},
     onClear: () -> Unit,
+    onClearHour: () -> Unit = {},
+    onClearToday: () -> Unit = {},
     onClose: () -> Unit
 ) {
     var q by remember { mutableStateOf("") }
@@ -483,12 +628,28 @@ fun HistorySheet(
                 }
             }
             Spacer(Modifier.height(4.dp))
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
-                    .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onClear() }.padding(vertical = 11.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("Clear history", color = A.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(A.Card)
+                        .border(1.dp, A.Line, RoundedCornerShape(14.dp)).clickable { onClearHour() }.padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Clear last hour", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(A.Card)
+                        .border(1.dp, A.Line, RoundedCornerShape(14.dp)).clickable { onClearToday() }.padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Clear today", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(A.Card)
+                        .border(1.dp, A.Line, RoundedCornerShape(14.dp)).clickable { onClear() }.padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Clear all", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
             }
         }
     }
@@ -666,53 +827,106 @@ fun ShortcutsSheet(
 @Composable
 fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
     var textSize by remember { mutableStateOf(17f) }
+    var theme by remember { mutableStateOf(0) }
+    var serif by remember { mutableStateOf(true) }
+    val bg = when (theme) {
+        1 -> Color(0xFFF4ECD8)
+        2 -> Color(0xFFFAFAF7)
+        else -> A.Ink
+    }
+    val fg = when (theme) {
+        1 -> Color(0xFF3A2E1F)
+        2 -> Color(0xFF16181C)
+        else -> A.Text
+    }
+    val sub = when (theme) {
+        1 -> Color(0xFF7A6547)
+        2 -> Color(0xFF5A6070)
+        else -> A.Muted
+    }
+    val chip = when (theme) {
+        1 -> Color(0xFFE7DCC2)
+        2 -> Color(0xFFEDEEE8)
+        else -> A.Card
+    }
+    val line = when (theme) {
+        1 -> Color(0xFFD2C3A2)
+        2 -> Color(0xFFD8DAD2)
+        else -> A.Line
+    }
+    val body = if (serif) A.Serif else FontFamily.SansSerif
     Column(
-        Modifier.fillMaxSize().background(A.Ink).statusBarsPadding().navigationBarsPadding()
+        Modifier.fillMaxSize().background(bg).statusBarsPadding().navigationBarsPadding()
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Reader mode", color = A.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Reader mode", color = sub, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 if (article.site.isNotBlank()) {
-                    Text(article.site, color = A.Muted, fontSize = 11.sp)
+                    Text(article.site, color = sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(
-                Modifier.size(34.dp).clip(CircleShape).background(A.Card).border(1.dp, A.Line, CircleShape)
+                Modifier.clip(RoundedCornerShape(12.dp)).background(chip).border(1.dp, line, RoundedCornerShape(12.dp))
+                    .semantics { contentDescription = "Reader theme" }
+                    .clickable { theme = (theme + 1) % 3 }.padding(horizontal = 8.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    when (theme) {
+                        1 -> "Sepia"
+                        2 -> "Light"
+                        else -> "Dark"
+                    },
+                    color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(chip).border(1.dp, line, RoundedCornerShape(12.dp))
+                    .semantics { contentDescription = "Reader font" }
+                    .clickable { serif = !serif }.padding(horizontal = 8.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (serif) "Serif" else "Sans", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(6.dp))
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(chip).border(1.dp, line, CircleShape)
                     .clickable { if (textSize > 13f) textSize -= 1f },
                 contentAlignment = Alignment.Center
             ) {
-                Text("A-", color = A.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("A-", color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.width(6.dp))
             Box(
-                Modifier.size(34.dp).clip(CircleShape).background(A.Card).border(1.dp, A.Line, CircleShape)
+                Modifier.size(34.dp).clip(CircleShape).background(chip).border(1.dp, line, CircleShape)
                     .clickable { if (textSize < 24f) textSize += 1f },
                 contentAlignment = Alignment.Center
             ) {
-                Text("A+", color = A.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("A+", color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.width(6.dp))
             Box(
-                Modifier.size(34.dp).clip(CircleShape).background(A.Card).border(1.dp, A.Line, CircleShape)
+                Modifier.size(34.dp).clip(CircleShape).background(chip).border(1.dp, line, CircleShape)
                     .clickable { onClose() },
                 contentAlignment = Alignment.Center
             ) {
-                Text("\u2715", color = A.Text, fontSize = 15.sp)
+                Text("\u2715", color = fg, fontSize = 15.sp)
             }
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
         ) {
-            Text(article.title, color = A.Text, fontFamily = A.Serif, fontWeight = FontWeight.Black, fontSize = 26.sp, lineHeight = 31.sp)
+            Text(article.title, color = fg, fontFamily = A.Serif, fontWeight = FontWeight.Black, fontSize = 26.sp, lineHeight = 31.sp)
             if (article.byline.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
-                Text(article.byline, color = A.Gold, fontSize = 12.sp)
+                Text(article.byline, color = if (theme == 0) A.Gold else sub, fontSize = 12.sp)
             }
             Spacer(Modifier.height(14.dp))
-            Text(article.text, color = A.Text.copy(alpha = 0.92f), fontFamily = A.Serif, fontSize = textSize.sp, lineHeight = (textSize * 1.5f).sp)
+            Text(article.text, color = fg.copy(alpha = 0.92f), fontFamily = body, fontSize = textSize.sp, lineHeight = (textSize * 1.5f).sp)
             Spacer(Modifier.height(30.dp))
         }
     }

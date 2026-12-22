@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 1.6 (versionCode 8)
+- Package: `com.ace.aurora`, version 1.7 (versionCode 9)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,14 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 1.7
+
+- Bookmarks editor: Bookmarks sheet has an Add bookmark button and an Edit button on every row; the editor has a name field and a link field with Save bookmark and Cancel (links without https:// get it added, blank names fall back to the site name)
+- History clear ranges: History sheet now clears just the last hour, everything from today, or all of it
+- Downloads Retry: a failed download shows a Retry button that starts the same link again
+- Reader mode themes and fonts: Dark, Sepia and Light themes plus a Serif / Sans switch next to A- / A+
+- Tabs: Close other tabs button next to Close all tabs, keeping the tab you are on (and putting the rest in Reopen closed tab)
 
 ## What is new in 1.6
 

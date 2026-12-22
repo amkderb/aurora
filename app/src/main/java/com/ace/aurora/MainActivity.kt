@@ -645,6 +645,10 @@ fun AuroraApp(
                     browser.closeAllTabs()
                     sheet = ""
                 },
+                onCloseOthers = {
+                    browser.closeOtherTabs()
+                    sheet = ""
+                },
                 onClose = { sheet = "" }
             )
         }
@@ -716,6 +720,7 @@ fun AuroraApp(
                 onOpen = { browser.openDownload(it) },
                 onShare = { browser.shareDownload(it) },
                 onDelete = { browser.deleteDownloadFile(it) },
+                onRetry = { browser.retryDownload(it) },
                 onClear = { browser.clearFinishedDownloads() },
                 onClose = { sheet = "" }
             )
@@ -734,6 +739,8 @@ fun AuroraApp(
                     browser.openUrlInActiveTab(bm.url)
                 },
                 onRemove = { bm -> browser.removeBookmark(bm.url) },
+                onEdit = { oldUrl, title, url -> browser.editBookmark(oldUrl, title, url) },
+                onAdd = { title, url -> browser.addBookmark(title, url) },
                 onClose = { sheet = "" }
             )
         }
@@ -784,6 +791,8 @@ fun AuroraApp(
                 },
                 onRemove = { h -> browser.removeHistoryEntry(h.url) },
                 onClear = { browser.clearHistory() },
+                onClearHour = { browser.clearHistoryLastHour() },
+                onClearToday = { browser.clearHistoryToday() },
                 onClose = { sheet = "" }
             )
         }

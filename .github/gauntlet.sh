@@ -245,7 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 1.6" "AURORA 1.6" "$OUT/01-home.xml"
+check "home version 1.7" "AURORA 1.7" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
 tap_text "Address bar" contains || tap_xy $((W * 35 / 100)) 150
@@ -270,12 +270,20 @@ check "more sheet" "Block ads + trackers" "$OUT/03-more.xml"
 check "ad block toggle" "Block ads + trackers" "$OUT/03-more.xml"
 check "more detect tile" "Detect videos" "$OUT/03-more.xml"
 check "more site ads row" "Ads on example.com" "$OUT/03-more.xml"
-check "more import chrome row" "Import from Chrome" "$OUT/03-more.xml"
 check "more default browser row" "Default browser" "$OUT/03-more.xml"
 check "more default browser status" "Aurora isn't your default browser" "$OUT/03-more.xml"
 check "more copy link tile" "Copy link" "$OUT/03-more.xml"
 check "more read later tile" "Read later" "$OUT/03-more.xml"
 check "more reading list tile" "Reading list" "$OUT/03-more.xml"
+# The Import from Chrome row sits at the bottom of the scrollable More sheet: scroll to it, check it, then reopen More at the top.
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+sleep 2
+dump_ui 03-more-bottom
+check "more import chrome row" "Import from Chrome" "$OUT/03-more-bottom.xml"
+adb shell input keyevent 4 || true
+sleep 2
+tap_nav 5
+sleep 2
 tap_text "Settings" exact || true
 sleep 2
 shot 03b-settings 1
@@ -459,6 +467,19 @@ tap_text "Bookmarks" exact || true
 sleep 2
 dump_ui 06f-bookmarks
 check "bookmarks search field" "Search bookmarks" "$OUT/06f-bookmarks.xml"
+check "bookmarks add button" "Add bookmark" "$OUT/06f-bookmarks.xml"
+check "bookmarks edit button" "Edit bookmark" "$OUT/06f-bookmarks.xml"
+tap_text "Edit bookmark" exact || true
+sleep 1
+dump_ui 06f-bookmark-edit
+check "bookmark editor opens" "Save bookmark" "$OUT/06f-bookmark-edit.xml"
+check "bookmark editor title field" "Bookmark name" "$OUT/06f-bookmark-edit.xml"
+check "bookmark editor link field" "Bookmark link" "$OUT/06f-bookmark-edit.xml"
+check "bookmark editor cancel" "Cancel" "$OUT/06f-bookmark-edit.xml"
+tap_text "Cancel" exact || true
+sleep 1
+dump_ui 06f-bookmarks-again
+check "bookmark editor closes" "Search bookmarks" "$OUT/06f-bookmarks-again.xml"
 tap_text "Search bookmarks" contains || true
 sleep 1
 adb shell input text "zzzz" || true
@@ -475,6 +496,9 @@ sleep 2
 dump_ui 06g-history
 check "history search field" "Search history" "$OUT/06g-history.xml"
 check "history remove button" "Remove from history" "$OUT/06g-history.xml"
+check "history clear hour" "Clear last hour" "$OUT/06g-history.xml"
+check "history clear today" "Clear today" "$OUT/06g-history.xml"
+check "history clear all" "Clear all" "$OUT/06g-history.xml"
 tap_text "Search history" contains || true
 sleep 1
 adb shell input text "zzzz" || true
@@ -504,6 +528,7 @@ dump_ui 09-tabs-two
 check "tab count 2" "2 open" "$OUT/09-tabs-two.xml"
 check "tabs grid layout" "grid" "$OUT/09-tabs-two.xml"
 check "tabs search field" "Search tabs" "$OUT/09-tabs-two.xml"
+check "tabs close others button" "Close other tabs" "$OUT/09-tabs-two.xml"
 tap_text "Search tabs" contains || true
 sleep 1
 adb shell input text "zzzz" || true
