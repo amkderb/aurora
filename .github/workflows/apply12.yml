@@ -1,0 +1,26 @@
+name: Apply Aurora 1.2 source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Lay the 1.2 source over the repo and push
+        run: |
+          curl -fsSL https://github.com/amkderb/aurora/releases/download/latest/aur12-upload.tar.gz -o /tmp/a.tgz
+          tar xzf /tmp/a.tgz -C /tmp
+          cp -R /tmp/aurora-main/. .
+          rm -f .github/workflows/apply12.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Aurora 1.2: Import from Chrome (root direct read + bookmarks.html and Takeout History.json fallback)"
+          git push origin HEAD:main
