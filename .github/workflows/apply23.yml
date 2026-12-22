@@ -1,0 +1,30 @@
+name: Apply Aurora 2.3
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and extract 2.3
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/up
+          gh release download latest --repo "${{ github.repository }}" --pattern aur23-upload.tar.gz --dir /tmp/up --clobber
+          tar xzf /tmp/up/aur23-upload.tar.gz -C .
+      - name: Remove this workflow
+        run: rm -f .github/workflows/apply23.yml
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
+          git commit -m "Aurora 2.3: export history.html, TOP SITES See all, reset shortcuts, close private tabs, About section [skip ci]"
+          git push origin HEAD:main
