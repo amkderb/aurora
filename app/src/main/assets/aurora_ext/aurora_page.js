@@ -256,6 +256,15 @@
       respond(id, detect());
     } else if (op === "reader") {
       respond(id, reader());
+    } else if (op === "pageHtml") {
+      try {
+        var dt = document.doctype ? ("<!DOCTYPE " + document.doctype.name + ">\n") : "";
+        var rootHtml = document.documentElement ? document.documentElement.outerHTML : "";
+        var fullHtml = dt + (rootHtml || "");
+        respond(id, { ok: true, title: document.title || "", url: location.href, html: fullHtml.slice(0, 1500000), bytes: fullHtml.length });
+      } catch (e2) {
+        respond(id, { ok: false, error: String(e2) });
+      }
     } else if (op === "scrollTop") {
       var st = 0;
       try { st = window.scrollY || (document.documentElement ? document.documentElement.scrollTop : 0) || (document.body ? document.body.scrollTop : 0) || 0; } catch (e) {}

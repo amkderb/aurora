@@ -59,7 +59,11 @@ fun HomeScreen(
     onRecent: (HistoryEntry) -> Unit,
     onShortcut: (HomeShortcut) -> Unit,
     onEditShortcuts: () -> Unit,
-    onClearRecent: () -> Unit = {}
+    onClearRecent: () -> Unit = {},
+    bookmarks: List<Bookmark> = emptyList(),
+    onBookmark: (Bookmark) -> Unit = {},
+    onSeeBookmarks: () -> Unit = {},
+    onPrivate: () -> Unit = {}
 ) {
     Box(
         Modifier.fillMaxSize()
@@ -71,9 +75,13 @@ fun HomeScreen(
             Spacer(Modifier.height(10.dp))
             Masthead()
             Spacer(Modifier.height(14.dp))
-            HeroCard(stats = stats, onContinue = onContinue)
+            HeroCard(stats = stats, onContinue = onContinue, onPrivate = onPrivate)
             Spacer(Modifier.height(14.dp))
             ShortcutRow(shortcuts, onShortcut, onEditShortcuts)
+            if (bookmarks.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                BookmarksRow(bookmarks, onBookmark, onSeeBookmarks)
+            }
             if (recent.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 RecentRow(recent, onRecent, onClearRecent)
@@ -81,7 +89,7 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             StatsStrip(stats)
             Spacer(Modifier.height(12.dp))
-            FooterLine("AURORA 1.8 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            FooterLine("AURORA 1.9 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -121,7 +129,7 @@ fun Flourish(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun HeroCard(stats: HomeStats, onContinue: () -> Unit) {
+fun HeroCard(stats: HomeStats, onContinue: () -> Unit, onPrivate: () -> Unit = {}) {
     val t = rememberInfiniteTransition(label = "heroGlow")
     val shift by t.animateFloat(
         initialValue = 0f,
@@ -155,14 +163,27 @@ fun HeroCard(stats: HomeStats, onContinue: () -> Unit) {
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier.clip(RoundedCornerShape(16.dp)).background(A.Emerald).clickable { onContinue() }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PlayIcon(A.EmeraldDeep, Modifier.size(13.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (stats.lastTitle.isNotBlank()) "Continue" else "Browse", color = A.EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(16.dp)).background(A.Emerald).clickable { onContinue() }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PlayIcon(A.EmeraldDeep, Modifier.size(13.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (stats.lastTitle.isNotBlank()) "Continue" else "Browse", color = A.EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    Modifier.clip(RoundedCornerShape(16.dp)).background(A.Card)
+                        .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onPrivate() }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IncognitoIcon(A.Gold, Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Private", color = A.Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
             }
         }
     }
@@ -259,6 +280,47 @@ fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, color = A.Emerald, fontFamily = A.Serif, fontWeight = FontWeight.Black, fontSize = 20.sp)
         Text(label, color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun BookmarksRow(items: List<Bookmark>, onOpen: (Bookmark) -> Unit, onSeeAll: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
+            .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("BOOKMARKS", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.clip(RoundedCornerShape(10.dp))
+                    .semantics { contentDescription = "See all bookmarks" }
+                    .clickable { onSeeAll() }.padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text("See all", color = A.Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        items.take(4).forEach { bm ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(bm) }
+                    .padding(vertical = 7.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(A.Emerald))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        bm.title.ifBlank { bm.url },
+                        color = A.Text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(bm.url, color = A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }
 

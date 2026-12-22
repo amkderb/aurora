@@ -401,6 +401,22 @@ fun AuroraApp(
                             dropAddressKeyboard()
                             browser.clearHistory()
                             tip("Recent cleared")
+                        },
+                        bookmarks = browser.store.bookmarks,
+                        onBookmark = { bm ->
+                            dropAddressKeyboard()
+                            browser.openUrlInActiveTab(bm.url)
+                        },
+                        onSeeBookmarks = {
+                            dropAddressKeyboard()
+                            sheet = "bookmarks"
+                        },
+                        onPrivate = {
+                            dropAddressKeyboard()
+                            guardPrivate {
+                                browser.newTab(private = true)
+                                tip("Private tab - nothing is saved")
+                            }
                         }
                     )
                 }
@@ -598,6 +614,19 @@ fun AuroraApp(
                             browser.toggleReadingList()
                         }
                         "readinglist" -> sheet = "readinglist"
+                        "saveoffline" -> {
+                            sheet = ""
+                            scope.launch { tip(browser.saveOffline()) }
+                        }
+                        "duplicate" -> {
+                            sheet = ""
+                            val t = browser.activeTab
+                            if (t != null && t.isPrivate) guardPrivate { browser.duplicateActiveTab() } else browser.duplicateActiveTab()
+                        }
+                        "closetab" -> {
+                            sheet = ""
+                            browser.closeActiveTab()
+                        }
                         else -> sheet = ""
                     }
                 }
@@ -664,6 +693,11 @@ fun AuroraApp(
                     sheet = ""
                 },
                 onMove = { t, d -> browser.moveTab(t, d) },
+                onDuplicate = {
+                    sheet = ""
+                    val t = browser.activeTab
+                    if (t != null && t.isPrivate) guardPrivate { browser.duplicateActiveTab() } else browser.duplicateActiveTab()
+                },
                 onClose = { sheet = "" }
             )
         }

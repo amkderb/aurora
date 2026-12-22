@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 1.8 (versionCode 10)
+- Package: `com.ace.aurora`, version 1.9 (versionCode 11)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,17 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 1.9
+
+- Save offline: More sheet > Save offline grabs the page's HTML (doctype + whole document) and saves it as `<page title>.html` in Downloads/Aurora, listed in Downloads like any other save
+- Home Bookmarks card: the home screen shows up to 4 recent bookmarks under the shortcuts with a See all button that opens the Bookmarks sheet
+- Quick Private tab: a Private button on the hero card opens a private tab straight from home (still asks for the screen lock when Lock private tabs is on)
+- History grouped by day: the History sheet puts Today, Yesterday or the date as a header above each day's pages
+- Duplicate tab: Duplicate current tab in the Tabs sheet and Duplicate tab in the More sheet copy the page you are on into a new tab (private stays private)
+- Close tab: Close tab in the More sheet closes the page you are on and drops you on the next tab
+- Bookmarks sort: bookmarks can be flipped between Newest and A-Z with the sort button next to the search field
+- Reader Copy text: Reader mode has a Copy text button that copies the article title and full text to the clipboard
 
 ## What is new in 1.8
 

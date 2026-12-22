@@ -38,6 +38,7 @@ import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -744,6 +745,25 @@ class AuroraBrowser(private val app: Context) {
         activeId = keep.id
         persistSession()
         tip("Other tabs closed")
+    }
+
+    fun duplicateActiveTab(): Boolean {
+        val t = activeTab ?: return false
+        if (t.isHome) {
+            tip("Open a page first")
+            return false
+        }
+        newTab(t.url, private = t.isPrivate, activate = true)
+        return true
+    }
+
+    fun closeActiveTab() {
+        val t = activeTab ?: return
+        if (t.isHome) {
+            tip("This is the home tab")
+            return
+        }
+        closeTab(t)
     }
 
     fun copyLink(url: String) {
@@ -1500,6 +1520,45 @@ class AuroraBrowser(private val app: Context) {
             "Screenshot saved to ${saved.path}"
         } catch (e: Throwable) {
             "Screenshot failed: ${e.message}"
+        }
+    }
+
+    suspend fun saveOffline(): String {
+        val tab = activeTab ?: return "Open a page first"
+        if (tab.isHome || tab.session == null) return "Open a page first"
+        val raw = try {
+            tab.bridge?.call("pageHtml", timeoutMs = 9000)
+        } catch (_: Throwable) {
+            null
+        } ?: "null"
+        if (raw == "null" || raw.isBlank()) return "Couldn't read the page"
+        var title = tab.title
+        var html = ""
+        try {
+            val o = JSONObject(raw)
+            if (!o.optBoolean("ok", false)) return o.optString("error", "Couldn't read the page")
+            title = o.optString("title", tab.title)
+            html = o.optString("html", "")
+        } catch (_: Exception) {
+            return "Couldn't read the page"
+        }
+        if (html.isBlank()) return "Couldn't read the page"
+        val base = sanitizeFileName(title.ifBlank { tab.url }).removeSuffix(".html").ifBlank { "page" }
+        val name = "$base.html"
+        return try {
+            val bytes = html.toByteArray(Charsets.UTF_8)
+            val saved = withContext(Dispatchers.IO) {
+                Downloads.saveStream(app, name, "text/html", ByteArrayInputStream(bytes)) { _, _ -> }
+            }
+            val e = DownloadEntry(
+                UUID.randomUUID().toString(), name, tab.url, "text/html",
+                saved.uriString, saved.path, System.currentTimeMillis(), saved.size, "done"
+            )
+            e.progress = 1f
+            store.addDownload(e)
+            "Saved offline to ${saved.path}"
+        } catch (e: Throwable) {
+            "Offline save failed: ${e.message}"
         }
     }
 

@@ -1,5 +1,8 @@
 package com.ace.aurora
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -92,6 +95,7 @@ fun TabsSheet(
     onCloseAll: () -> Unit,
     onCloseOthers: () -> Unit = {},
     onMove: (TabState, Int) -> Unit = { _, _ -> },
+    onDuplicate: () -> Unit = {},
     onClose: () -> Unit
 ) {
     var q by remember { mutableStateOf("") }
@@ -121,6 +125,16 @@ fun TabsSheet(
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+        }
+        if (tabs.isNotEmpty()) {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onDuplicate() }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Duplicate current tab", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(8.dp))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
@@ -475,11 +489,13 @@ fun BookmarksSheet(
     var adding by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
+    var sortAz by remember { mutableStateOf(false) }
     val inEditor = editingUrl.isNotBlank() || adding
     val needle = q.trim().lowercase()
     val shown = if (needle.isEmpty()) items else items.filter {
         it.title.lowercase().contains(needle) || it.url.lowercase().contains(needle)
     }
+    val ordered = if (sortAz) shown.sortedBy { it.title.lowercase() } else shown
     BaseSheet("Bookmarks", if (items.isEmpty()) "" else "${shown.size} of ${items.size} saved", onClose) {
         if (inEditor) {
             Text(
@@ -577,12 +593,24 @@ fun BookmarksSheet(
                     modifier = Modifier.padding(vertical = 14.dp)
                 )
             } else {
-                SheetSearchField(q, "Search bookmarks") { q = it }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SheetSearchField(q, "Search bookmarks") { q = it } }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.clip(RoundedCornerShape(12.dp)).background(A.Card)
+                            .border(1.dp, A.Line, RoundedCornerShape(12.dp))
+                            .semantics { contentDescription = "Sort bookmarks" }
+                            .clickable { sortAz = !sortAz }.padding(horizontal = 10.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (sortAz) "A-Z" else "Newest", color = A.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 if (shown.isEmpty()) {
                     Text("No matching bookmarks", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
                 } else {
-                    shown.take(60).forEach { bm ->
+                    ordered.take(60).forEach { bm ->
                         Row(
                             Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
                                 .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
@@ -645,7 +673,20 @@ fun HistorySheet(
             if (shown.isEmpty()) {
                 Text("No matching history", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
             } else {
+                var lastDay = ""
                 shown.take(80).forEach { h ->
+                    val day = fmtDay(h.time)
+                    if (day.isNotEmpty() && day != lastDay) {
+                        lastDay = day
+                        Text(
+                            day.uppercase(),
+                            color = A.Gold,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
+                        )
+                    }
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
                             .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
@@ -873,6 +914,7 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var speaking by remember { mutableStateOf(false) }
     var ttsReady by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
     val tts = remember {
         try {
             TextToSpeech(ctx.applicationContext) { status ->
@@ -1007,6 +1049,26 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 Text("\u2715", color = fg, fontSize = 15.sp)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(chip).border(1.dp, line, RoundedCornerShape(12.dp))
+                    .semantics { contentDescription = "Copy article text" }
+                    .clickable {
+                        try {
+                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText(article.title, article.title + "\n\n" + article.text))
+                            copied = true
+                        } catch (_: Throwable) {
+                        }
+                    }.padding(horizontal = 10.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (copied) "Copied" else "Copy text", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
         Column(

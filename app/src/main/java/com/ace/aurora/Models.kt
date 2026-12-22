@@ -86,6 +86,22 @@ fun fmtSize(b: Long): String {
     return String.format(Locale.US, "%.1f MB", b / 1048576.0)
 }
 
+fun fmtDay(ms: Long): String {
+    return try {
+        val now = java.util.Calendar.getInstance()
+        val c = java.util.Calendar.getInstance()
+        c.timeInMillis = ms
+        if (now.get(java.util.Calendar.YEAR) == c.get(java.util.Calendar.YEAR)) {
+            val diff = now.get(java.util.Calendar.DAY_OF_YEAR) - c.get(java.util.Calendar.DAY_OF_YEAR)
+            if (diff == 0) return "Today"
+            if (diff == 1) return "Yesterday"
+        }
+        java.text.SimpleDateFormat("d MMM yyyy", Locale.US).format(java.util.Date(ms))
+    } catch (_: Throwable) {
+        ""
+    }
+}
+
 fun fmtTime(ms: Long): String {
     return try {
         java.text.SimpleDateFormat("d MMM HH:mm", Locale.US).format(java.util.Date(ms))

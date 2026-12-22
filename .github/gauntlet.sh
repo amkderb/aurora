@@ -245,7 +245,8 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 1.8" "AURORA 1.8" "$OUT/01-home.xml"
+check "home version 1.9" "AURORA 1.9" "$OUT/01-home.xml"
+check "home private button" "Private" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
 tap_text "Address bar" contains || tap_xy $((W * 35 / 100)) 150
@@ -271,14 +272,16 @@ check "ad block toggle" "Block ads + trackers" "$OUT/03-more.xml"
 check "more detect tile" "Detect videos" "$OUT/03-more.xml"
 check "more site ads row" "Ads on example.com" "$OUT/03-more.xml"
 check "more default browser row" "Default browser" "$OUT/03-more.xml"
-check "more default browser status" "Aurora isn't your default browser" "$OUT/03-more-bottom.xml"
 check "more copy link tile" "Copy link" "$OUT/03-more.xml"
 check "more read later tile" "Read later" "$OUT/03-more.xml"
 check "more reading list tile" "Reading list" "$OUT/03-more.xml"
-# The Import from Chrome row sits at the bottom of the scrollable More sheet: scroll to it, check it, then reopen More at the top.
+# The Import from Chrome row sits at the bottom of the scrollable More sheet: scroll down to it, check it, then reopen More at the top.
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+sleep 1
 adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
 sleep 2
 dump_ui 03-more-bottom
+check "more default browser status" "Aurora isn't your default browser" "$OUT/03-more-bottom.xml"
 check "more import chrome row" "Import from Chrome" "$OUT/03-more-bottom.xml"
 adb shell input keyevent 4 || true
 sleep 2
@@ -454,7 +457,27 @@ tap_text "Dark on amkderb.github.io" exact || true
 sleep 4
 dump_ui 06a-more-dark-off
 check "site dark off again" "Normal colours here" "$OUT/06a-more-dark-off.xml"
-if grep -q "Block ads + trackers" "$OUT/06a-more-dark-off.xml"; then
+# 1.9: scroll the More sheet to its bottom tiles (Save offline, Duplicate tab, Close tab) and save the page offline
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+sleep 1
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+sleep 2
+dump_ui 06a-more-bottom
+check "more save offline tile" "Save offline" "$OUT/06a-more-bottom.xml"
+check "more duplicate tab tile" "Duplicate tab" "$OUT/06a-more-bottom.xml"
+check "more close tab tile" "Close tab" "$OUT/06a-more-bottom.xml"
+tap_text "Save offline" exact || true
+sleep 5
+tap_nav 4
+sleep 2
+shot 06a2-offline-saved 1
+dump_ui 06a2-offline-saved
+check "offline page saved" ".html" "$OUT/06a2-offline-saved.xml"
+check "offline page entry" "Aurora Video Test" "$OUT/06a2-offline-saved.xml"
+tap_text "Close sheet" exact || adb shell input keyevent 4 || true
+sleep 2
+dump_ui 06a3-after-offline
+if grep -q "Clear finished list" "$OUT/06a3-after-offline.xml"; then
   adb shell input keyevent 4 || true
   sleep 2
 fi
@@ -524,6 +547,11 @@ dump_ui 06f-bookmarks
 check "bookmarks search field" "Search bookmarks" "$OUT/06f-bookmarks.xml"
 check "bookmarks add button" "Add bookmark" "$OUT/06f-bookmarks.xml"
 check "bookmarks edit button" "Edit bookmark" "$OUT/06f-bookmarks.xml"
+check "bookmarks sort toggle" "Newest" "$OUT/06f-bookmarks.xml"
+tap_text "Newest" exact || true
+sleep 2
+dump_ui 06f-bookmarks-sorted
+check "bookmarks sort toggles" "A-Z" "$OUT/06f-bookmarks-sorted.xml"
 tap_text "Edit bookmark" exact || true
 sleep 1
 dump_ui 06f-bookmark-edit
@@ -554,6 +582,7 @@ check "history remove button" "Remove from history" "$OUT/06g-history.xml"
 check "history clear hour" "Clear last hour" "$OUT/06g-history.xml"
 check "history clear today" "Clear today" "$OUT/06g-history.xml"
 check "history clear all" "Clear all" "$OUT/06g-history.xml"
+check "history today group" "TODAY" "$OUT/06g-history.xml"
 tap_text "Search history" contains || true
 sleep 1
 adb shell input text "zzzz" || true
@@ -570,6 +599,7 @@ sleep 2
 shot 07-tabs 1
 dump_ui 07-tabs
 check "tabs sheet" "New tab" "$OUT/07-tabs.xml"
+check "tabs duplicate button" "Duplicate current tab" "$OUT/07-tabs.xml"
 tap_text "New tab" contains || true
 sleep 3
 shot 08-newtab 1
@@ -622,6 +652,8 @@ dump_ui 11-home-again
 check "home button returns home" "AURORA" "$OUT/11-home-again.xml"
 check "home edit shortcuts button" "Edit shortcuts" "$OUT/11-home-again.xml"
 check "home clear recent button" "Clear recent" "$OUT/11-home-again.xml"
+check "home bookmarks card" "BOOKMARKS" "$OUT/11-home-again.xml"
+check "home see all bookmarks" "See all" "$OUT/11-home-again.xml"
 tap_text "Edit shortcuts" exact || true
 sleep 2
 shot 11b-shortcuts 1
@@ -649,6 +681,23 @@ shot 13-restored 1
 dump_ui 13-restored
 check "session restored page" "Example Domain" "$OUT/13-restored.xml"
 check "session restored url" "example.com" "$OUT/13-restored.xml"
+
+# 11) 1.9: Duplicate the current tab from the More sheet
+tap_nav 5
+sleep 2
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+sleep 1
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+sleep 2
+dump_ui 14-more-bottom
+check "more save offline tile at end" "Save offline" "$OUT/14-more-bottom.xml"
+tap_text "Duplicate tab" exact || true
+sleep 4
+tap_nav 3
+sleep 2
+shot 14-duplicate-tab 1
+dump_ui 14-duplicate-tab
+check "duplicate tab opens second tab" "2 open" "$OUT/14-duplicate-tab.xml"
 
 # Logs
 adb logcat -d | tr -d '\r' | grep -iE "swipe back|pull to refresh" > "$OUT/swipe.txt" || true

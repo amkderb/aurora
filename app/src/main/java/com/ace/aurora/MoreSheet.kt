@@ -113,6 +113,12 @@ fun MoreSheet(
             MoreTile("Read later", Modifier.weight(1f), onClick = { onAction("readlater") }) { BookmarkIcon(A.Gold, Modifier.size(20.dp)) }
             MoreTile("Reading list", Modifier.weight(1f), onClick = { onAction("readinglist") }) { ReaderIcon(A.Text, Modifier.size(20.dp)) }
         }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MoreTile("Save offline", Modifier.weight(1f), onClick = { onAction("saveoffline") }) { DownloadIcon(A.Gold, Modifier.size(20.dp)) }
+            MoreTile("Duplicate tab", Modifier.weight(1f), onClick = { onAction("duplicate") }) { PlayIcon(A.Text, Modifier.size(20.dp)) }
+            MoreTile("Close tab", Modifier.weight(1f), onClick = { onAction("closetab") }) { GlobeIcon(A.Text, Modifier.size(20.dp)) }
+        }
         Spacer(Modifier.height(10.dp))
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
@@ -240,7 +246,7 @@ fun MoreSheet(
             }
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 1.8 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 1.9 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }
