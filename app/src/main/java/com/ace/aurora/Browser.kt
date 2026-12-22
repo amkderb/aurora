@@ -182,6 +182,7 @@ class PageBridge {
     private var port: WebExtension.Port? = null
     private val pending = HashMap<Int, CancellableContinuation<String>>()
     private var nextId = 1
+    var onEvent: ((JSONObject) -> Unit)? = null
 
     fun attach(p: WebExtension.Port) {
         port = p
@@ -215,7 +216,10 @@ class PageBridge {
             }
         }
         val id = obj.optInt("id", -1)
-        if (id < 0) return
+        if (id < 0) {
+            try { onEvent?.invoke(obj) } catch (_: Throwable) {}
+            return
+        }
         val result = if (obj.isNull("result")) "null" else obj.optString("result", "null")
         val cont = pending.remove(id) ?: return
         if (cont.isActive) cont.resume(result)
@@ -260,6 +264,8 @@ class AuroraBrowser(private val app: Context) {
     var forceDarkOn by mutableStateOf(store.forceDark)
     var desktopDefault by mutableStateOf(store.desktop)
     var linkMenu by mutableStateOf<LinkTarget?>(null)
+    var fullScreen by mutableStateOf(false)
+    private var autoClearPending = false
 
     private var geckoView: GeckoView? = null
     private var rt: GeckoRuntime? = null
@@ -276,6 +282,10 @@ class AuroraBrowser(private val app: Context) {
 
     init {
         DownloadNotify.ensureChannel(app)
+        if (store.clearOnExit) {
+            if (store.consumePendingClear()) autoClearPending = true
+            store.markDirtyForClear()
+        }
         val saved = parseSession(store.loadSessionJson())
         if (saved.isNotEmpty()) {
             saved.forEach { s ->
@@ -391,6 +401,10 @@ class AuroraBrowser(private val app: Context) {
                                 store.allowedSites.forEach { allow.put(it) }
                                 m.put("allow", allow)
                                 port.postMessage(m)
+                                val dm = JSONObject()
+                                dm.put("op", "dnt")
+                                dm.put("on", store.sendDnt)
+                                port.postMessage(dm)
                             } catch (_: Throwable) {
                             }
                         }
@@ -404,6 +418,16 @@ class AuroraBrowser(private val app: Context) {
         }
         engineState = "ready"
         Log.i(TAG, "gecko: ready blocked=tracking-protection")
+        if (autoClearPending) {
+            autoClearPending = false
+            try {
+                val flags = StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.DOM_STORAGES or StorageController.ClearFlags.ALL_CACHES
+                runtime.storageController.clearData(flags)
+                Log.i(TAG, "clear on exit: done")
+            } catch (e: Throwable) {
+                Log.i(TAG, "clear on exit: failed ${e.message}")
+            }
+        }
         if (restorePending) {
             restorePending = false
             val waiting = ArrayList(tabs).filter { !it.isPrivate && !it.isHome && it.url.startsWith("http") && it.session == null }
@@ -426,6 +450,7 @@ class AuroraBrowser(private val app: Context) {
             .build()
         val session = GeckoSession(settings)
         val bridge = PageBridge()
+        bridge.onEvent = { obj -> handlePageEvent(tab, obj) }
         session.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
                 tab.canBack = canGoBack
@@ -507,6 +532,11 @@ class AuroraBrowser(private val app: Context) {
             override fun onCloseRequest(session: GeckoSession) {
                 closeTab(tab)
             }
+
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+                this@AuroraBrowser.fullScreen = fullScreen
+                Log.i(TAG, "gecko: fullscreen $fullScreen")
+            }
         })
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
@@ -554,6 +584,10 @@ class AuroraBrowser(private val app: Context) {
                     val siteBlock = blockAdsOn && !store.isSiteAllowed(siteHost)
                     bridge.call("adsState", if (blockAdsOn) "on" else "off", timeoutMs = 1500)
                     bridge.call("adsSite", (if (siteBlock) "on" else "off") + "|" + siteHost, timeoutMs = 1500)
+                    bridge.call("zoom", store.pageZoom.toString(), timeoutMs = 1500)
+                    val hideArr = JSONArray()
+                    store.hiddenFor(siteHost).forEach { hideArr.put(it) }
+                    bridge.call("hideEls", hideArr.toString(), timeoutMs = 1500)
                     Log.i(TAG, "gecko: page stop success=$success url=${tab.url} title=${tab.title}")
                 }
             }
@@ -1130,6 +1164,103 @@ class AuroraBrowser(private val app: Context) {
                     b.call("adsState", if (blockAdsOn) "on" else "off", 1500)
                     b.call("adsSite", (if (block) "on" else "off") + "|" + host, 1500)
                 }
+            }
+        }
+    }
+
+    // ---- clear on exit / do not track / page zoom / hide element ----
+    fun toggleClearOnExit() {
+        store.updateClearOnExit(!store.clearOnExit)
+        tip(if (store.clearOnExit) "Clear on exit on" else "Clear on exit off")
+        Log.i(TAG, if (store.clearOnExit) "clear on exit on" else "clear on exit off")
+    }
+
+    fun toggleSendDnt() {
+        store.updateSendDnt(!store.sendDnt)
+        applyDnt()
+        tip(if (store.sendDnt) "Do Not Track on" else "Do Not Track off")
+        Log.i(TAG, if (store.sendDnt) "dnt on" else "dnt off")
+    }
+
+    private fun applyDnt() {
+        adsPort?.let { p ->
+            try {
+                val m = JSONObject()
+                m.put("op", "dnt")
+                m.put("on", store.sendDnt)
+                p.postMessage(m)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    fun zoomIn() {
+        store.updatePageZoom(store.pageZoom + 25)
+        applyZoomToActive()
+        tip("Zoom ${store.pageZoom}%")
+        Log.i(TAG, "zoom ${store.pageZoom}")
+    }
+
+    fun zoomOut() {
+        store.updatePageZoom(store.pageZoom - 25)
+        applyZoomToActive()
+        tip("Zoom ${store.pageZoom}%")
+        Log.i(TAG, "zoom ${store.pageZoom}")
+    }
+
+    private fun applyZoomToActive() {
+        val tab = activeTab ?: return
+        if (tab.isHome || tab.session == null) return
+        val pct = store.pageZoom
+        scope.launch { tab.bridge?.call("zoom", pct.toString(), 2000) }
+    }
+
+    fun hiddenCount(host: String): Int = store.hiddenCountFor(host)
+
+    fun startHideElement() {
+        val tab = activeTab
+        if (tab == null || tab.isHome || tab.session == null) {
+            tip("Open a page first")
+            return
+        }
+        scope.launch {
+            val r = tab.bridge?.call("pickElement", "", 3000)
+            if (r != null && r.contains("\"picking\":true")) {
+                tip("Tap the element to hide")
+                Log.i(TAG, "hide element: picker started")
+            } else {
+                tip("Couldn't start the element picker")
+            }
+        }
+    }
+
+    fun clearHiddenOn(host: String) {
+        if (host.isBlank()) return
+        store.clearHidden(host)
+        val tab = activeTab
+        if (tab != null && !tab.isHome && tab.session != null) {
+            scope.launch { tab.bridge?.call("hideEls", "[]", 1500) }
+        }
+        tip("Hidden elements shown again on $host")
+        Log.i(TAG, "hidden cleared host=$host")
+    }
+
+    private fun handlePageEvent(tab: TabState, obj: JSONObject) {
+        when (obj.optString("type", "")) {
+            "picked" -> {
+                val host = hostOf(tab.url).ifBlank { obj.optString("host", "") }
+                val sel = obj.optString("selector", "")
+                if (host.isBlank() || sel.isBlank()) return
+                store.addHidden(host, sel)
+                val arr = JSONArray()
+                store.hiddenFor(host).forEach { arr.put(it) }
+                scope.launch { tab.bridge?.call("hideEls", arr.toString(), 1500) }
+                tip("Element hidden on $host")
+                Log.i(TAG, "hidden element host=$host sel=$sel")
+            }
+            "cancelled" -> {
+                tip("Hide element cancelled")
+                Log.i(TAG, "hide element: cancelled")
             }
         }
     }

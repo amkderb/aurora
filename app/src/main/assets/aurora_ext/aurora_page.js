@@ -367,6 +367,163 @@
     } catch (e) {}
   }
 
+  // ---- page zoom ----
+  var zoomPct = 100;
+  function applyZoom(pct) {
+    try {
+      var n = parseInt(pct, 10);
+      if (!n || n < 50) n = 50;
+      if (n > 200) n = 200;
+      zoomPct = n;
+      var root = document.documentElement;
+      if (!root) return { ok: false, error: "no document" };
+      if (n === 100) {
+        root.style.removeProperty("zoom");
+      } else {
+        root.style.setProperty("zoom", (n / 100) + "");
+      }
+      return { ok: true, zoom: n };
+    } catch (e) { return { ok: false, error: String(e) }; }
+  }
+
+  // ---- hide element picker ----
+  var HIDE_ID = "__aurora_hide_css";
+  function hideEls(json) {
+    try {
+      var sels = [];
+      try { sels = JSON.parse(json || "[]"); } catch (e) { sels = []; }
+      var existing = document.getElementById(HIDE_ID);
+      if (!sels || !sels.length) {
+        if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+        return { ok: true, count: 0 };
+      }
+      var css = [];
+      for (var i = 0; i < sels.length; i++) {
+        var sel = ("" + sels[i]).trim();
+        if (sel) css.push(sel + "{display:none!important}");
+      }
+      if (!existing) {
+        existing = document.createElement("style");
+        existing.id = HIDE_ID;
+        (document.head || document.documentElement).appendChild(existing);
+      }
+      existing.textContent = css.join("\n");
+      return { ok: true, count: css.length };
+    } catch (e) { return { ok: false, error: String(e) }; }
+  }
+
+  function cssPath(el) {
+    try {
+      function esc(v) {
+        try { if (window.CSS && CSS.escape) return CSS.escape(v); } catch (e) {}
+        return ("" + v).replace(/[^A-Za-z0-9_-]/g, "\\$&");
+      }
+      if (el.id) {
+        var idSel = "#" + esc(el.id);
+        try { if (document.querySelectorAll(idSel).length === 1) return idSel; } catch (e) {}
+      }
+      var parts = [];
+      var cur = el;
+      var depth = 0;
+      while (cur && cur.nodeType === 1 && cur !== document.documentElement && depth < 8) {
+        var tag = cur.tagName.toLowerCase();
+        if (tag === "body") { parts.unshift("body"); break; }
+        var n = 1;
+        var sib = cur;
+        while ((sib = sib.previousElementSibling)) {
+          if (sib.tagName === cur.tagName) n++;
+        }
+        parts.unshift(tag + ":nth-of-type(" + n + ")");
+        cur = cur.parentElement;
+        depth++;
+      }
+      return parts.join(" > ");
+    } catch (e) { return ""; }
+  }
+
+  var pickActive = false;
+  function startPicker() {
+    if (pickActive) return { ok: true, picking: true };
+    pickActive = true;
+    var root = document.body || document.documentElement;
+    var hover = document.createElement("div");
+    hover.id = "__aurora_pick_hover";
+    hover.style.cssText = "position:fixed;z-index:2147483646;pointer-events:none;border:2px solid #3DDC84;background:rgba(61,220,132,0.18);border-radius:4px;box-sizing:border-box";
+    var bar = document.createElement("div");
+    bar.id = "__aurora_pick_bar";
+    bar.textContent = "Tap an element to hide  ·  Cancel";
+    bar.style.cssText = "position:fixed;left:8px;right:8px;bottom:12px;z-index:2147483647;background:#0c1420;color:#e6edf5;font:600 14px sans-serif;padding:12px 14px;border-radius:12px;border:1px solid #3DDC84;text-align:center";
+    var current = null;
+    function isOurs(el) {
+      try {
+        if (!el) return true;
+        if (el.id === "__aurora_pick_hover" || el.id === "__aurora_pick_bar") return true;
+        if (el.closest && el.closest("#__aurora_pick_bar")) return true;
+      } catch (e) {}
+      return false;
+    }
+    function move(ev) {
+      try {
+        var el = document.elementFromPoint(ev.clientX, ev.clientY);
+        if (isOurs(el)) return;
+        current = el;
+        var r = el.getBoundingClientRect();
+        hover.style.left = r.left + "px";
+        hover.style.top = r.top + "px";
+        hover.style.width = Math.max(0, r.width) + "px";
+        hover.style.height = Math.max(0, r.height) + "px";
+      } catch (e) {}
+    }
+    function cleanup() {
+      pickActive = false;
+      try { document.removeEventListener("mousemove", move, true); } catch (e) {}
+      try { document.removeEventListener("touchmove", move, true); } catch (e) {}
+      try { document.removeEventListener("click", click, true); } catch (e) {}
+      try { if (hover.parentNode) hover.parentNode.removeChild(hover); } catch (e) {}
+      try { if (bar.parentNode) bar.parentNode.removeChild(bar); } catch (e) {}
+    }
+    function cancel(ev) {
+      try { if (ev) { ev.preventDefault(); ev.stopPropagation(); } } catch (e) {}
+      cleanup();
+      try { port.postMessage({ type: "cancelled" }); } catch (e) {}
+    }
+    function click(ev) {
+      try {
+        if (ev.target && (ev.target === bar || (ev.target.closest && ev.target.closest("#__aurora_pick_bar")))) { cancel(ev); return; }
+        ev.preventDefault();
+        ev.stopPropagation();
+      } catch (e) {}
+      var el = current || document.elementFromPoint(ev.clientX, ev.clientY);
+      if (!el || isOurs(el)) return;
+      if (el === document.body || el === document.documentElement) {
+        try {
+          var kids = document.body ? document.body.children : [];
+          for (var i = 0; i < kids.length; i++) {
+            var r = kids[i].getBoundingClientRect();
+            if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) { el = kids[i]; break; }
+          }
+        } catch (e2) {}
+      }
+      var sel = cssPath(el);
+      if (!sel) return;
+      try { el.style.setProperty("display", "none", "important"); } catch (e) {}
+      cleanup();
+      var host = (location.hostname || "").toLowerCase().replace(/^www\./, "");
+      try { port.postMessage({ type: "picked", selector: sel, host: host }); } catch (e) {}
+    }
+    try {
+      root.appendChild(hover);
+      root.appendChild(bar);
+      document.addEventListener("mousemove", move, true);
+      document.addEventListener("touchmove", move, true);
+      document.addEventListener("click", click, true);
+    } catch (e) {
+      cleanup();
+      return { ok: false, error: String(e) };
+    }
+    return { ok: true, picking: true };
+  }
+
   // Single-page apps fill in the player a moment after load: re-scan for ~2 s while nothing is found
   async function detectWhenReady() {
     var res = detect();
@@ -409,6 +566,12 @@
       respond(id, { ok: true, top: st });
     } else if (op === "forceDark") {
       respond(id, forceDark(msg.arg === "on"));
+    } else if (op === "zoom") {
+      respond(id, applyZoom(msg.arg));
+    } else if (op === "pickElement") {
+      respond(id, startPicker());
+    } else if (op === "hideEls") {
+      respond(id, hideEls(msg.arg));
     } else if (op === "adsState") {
       adsOn = msg.arg !== "off";
       cosmeticAds(adsOn && siteOn);

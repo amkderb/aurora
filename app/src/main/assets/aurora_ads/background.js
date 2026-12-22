@@ -3,6 +3,7 @@
   var port = null;
   try { port = browser.runtime.connectNative("aurora_bg"); } catch (e) {}
   var on = true;
+  var dnt = false;
   var allow = [];
   var BLOCK = [
     "doubleclick.net", "googlesyndication.com", "googleadservices.com", "googletagservices.com",
@@ -53,6 +54,23 @@
     }, { urls: ["<all_urls>"] }, ["blocking"]);
   } catch (e) {}
   try {
+    browser.webRequest.onBeforeSendHeaders.addListener(function (details) {
+      if (!dnt) return {};
+      try {
+        var h = details.requestHeaders || [];
+        var hasD = false, hasG = false;
+        for (var i = 0; i < h.length; i++) {
+          var nm = ("" + (h[i].name || "")).toLowerCase();
+          if (nm === "dnt") { h[i].value = "1"; hasD = true; }
+          if (nm === "sec-gpc") { h[i].value = "1"; hasG = true; }
+        }
+        if (!hasD) h.push({ name: "DNT", value: "1" });
+        if (!hasG) h.push({ name: "Sec-GPC", value: "1" });
+        return { requestHeaders: h };
+      } catch (e) { return {}; }
+    }, { urls: ["<all_urls>"] }, ["blocking", "requestHeaders"]);
+  } catch (e) {}
+  try {
     if (port) {
       port.onMessage.addListener(function (msg) {
         if (msg && msg.op === "ads") {
@@ -60,8 +78,12 @@
           if (msg.allow && msg.allow.length !== undefined) allow = msg.allow;
           try { port.postMessage({ type: "state", on: on, allow: allow.length }); } catch (e) {}
         }
+        if (msg && msg.op === "dnt") {
+          dnt = !!msg.on;
+          try { port.postMessage({ type: "dnt", on: dnt }); } catch (e) {}
+        }
       });
-      port.postMessage({ type: "ready", on: on });
+      port.postMessage({ type: "ready", on: on, dnt: dnt });
     }
   } catch (e) {}
 })();

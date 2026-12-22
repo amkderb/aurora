@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 2.7 (versionCode 19)
+- Package: `com.ace.aurora`, version 2.8 (versionCode 20)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,19 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 2.8
+
+- Incognito redesign: while a private tab is active the top bar turns graphite with the spy (hat and glasses) icon and an "Incognito" chip, and the address field goes graphite with a gold rim
+- Bottom tabs bar in private mode switches to the incognito look: graphite bar with emerald and gold accents, and the Tabs button becomes an outlined Chrome-style incognito pill with the spy icon and the private tab count
+- Private new tab page is a Chrome-style incognito card: "You've gone Incognito", what private tabs keep and don't keep (history, cookies and site data not saved; downloads and bookmarks still saved; network can still see visits) and a Close private tabs button
+- Tabs sheet puts private tabs in their own section headed by the spy icon and "Private tabs", draws private cards in graphite with the spy icon, and has a Close all private tabs button; the + Private tab button stays
+- The spy icon is a drawn vector icon, no remote asset; the private tab lock and screenshots-off in private tabs stay as they were
+- Page zoom: the More sheet has a Page zoom row with minus / plus buttons from 50% to 200% (steps of 25%), applied to pages through the page helper and remembered
+- Hide element: More sheet Hide element turns the page into a picker (highlight follows your finger, tap to hide that element); hidden elements are remembered per site and the More sheet shows "Show hidden on <site> (N)" to bring them back
+- Fullscreen video: a page that goes full screen (HTML5 video) now hides the status and navigation bars and restores them when it exits
+- Clear on exit: Settings > Privacy switch wipes cookies, site data and cache the next time Aurora opens
+- Send Do Not Track: Settings > Privacy switch sends DNT: 1 and Sec-GPC: 1 headers from the ad shield extension
 
 ## What is new in 2.7
 

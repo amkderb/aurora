@@ -87,7 +87,8 @@ class MainActivity : ComponentActivity() {
                     pendingUrl = pendingUrl.value,
                     onUrlHandled = { pendingUrl.value = null },
                     isDefaultBrowser = defaultBrowser.value,
-                    onSetDefaultBrowser = { requestDefaultBrowser() }
+                    onSetDefaultBrowser = { requestDefaultBrowser() },
+                    onFullscreen = { on -> setFullscreen(on) }
                 )
             }
         }
@@ -103,6 +104,21 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         defaultBrowser.value = DefaultBrowser.isDefault(this)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setFullscreen(on: Boolean) {
+        try {
+            val d = window.decorView
+            d.systemUiVisibility = if (on) {
+                (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+            } else {
+                View.SYSTEM_UI_FLAG_VISIBLE
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     private fun viewUrl(intent: Intent?): String? {
@@ -139,7 +155,8 @@ fun AuroraApp(
     pendingUrl: String? = null,
     onUrlHandled: () -> Unit = {},
     isDefaultBrowser: Boolean = false,
-    onSetDefaultBrowser: () -> Unit = {}
+    onSetDefaultBrowser: () -> Unit = {},
+    onFullscreen: (Boolean) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val browser = remember { AuroraBrowser(ctx.applicationContext) }
@@ -233,6 +250,10 @@ fun AuroraApp(
 
     LaunchedEffect(Unit) {
         browser.ensureEngine()
+    }
+
+    LaunchedEffect(browser.fullScreen) {
+        onFullscreen(browser.fullScreen)
     }
 
     LaunchedEffect(pendingUrl) {
@@ -484,6 +505,10 @@ fun AuroraApp(
                                 browser.newTab(private = true)
                                 tip("Private tab - nothing is saved")
                             }
+                        },
+                        onClosePrivate = {
+                            dropAddressKeyboard()
+                            browser.closePrivateTabs()
                         }
                     )
                 }
@@ -497,6 +522,8 @@ fun AuroraApp(
             )
             BottomNav(
                 tabCount = browser.tabs.size,
+                privateTab = active?.isPrivate == true,
+                privateCount = browser.tabs.count { it.isPrivate },
                 downloadsBadge = browser.store.downloads.count { it.status == "downloading" }.takeIf { it > 0 }?.toString(),
                 onBack = { dropAddressKeyboard(); browser.goBack() },
                 onForward = { dropAddressKeyboard(); browser.goForward() },
@@ -596,6 +623,8 @@ fun AuroraApp(
                 siteBlocked = if (active != null && !active.isHome) browser.siteAdsBlocked(browser.hostOf(active.url)) else false,
                 siteDesktop = if (active != null && !active.isHome) browser.siteDesktopOn(browser.hostOf(active.url)) else false,
                 siteDark = if (active != null && !active.isHome) browser.siteForceDarkOn(browser.hostOf(active.url)) else false,
+                pageZoom = browser.store.pageZoom,
+                hiddenCount = if (active != null && !active.isHome) browser.hiddenCount(browser.hostOf(active.url)) else 0,
                 isDefaultBrowser = isDefaultBrowser,
                 onSetDefaultBrowser = { sheet = ""; onSetDefaultBrowser() },
                 onToggleAds = { browser.setBlockAds(!browser.blockAdsOn) },
@@ -607,6 +636,11 @@ fun AuroraApp(
                 },
                 onToggleSiteDark = {
                     if (active != null && !active.isHome) browser.toggleSiteDark(browser.hostOf(active.url))
+                },
+                onZoomIn = { browser.zoomIn() },
+                onZoomOut = { browser.zoomOut() },
+                onUnhideSite = {
+                    if (active != null && !active.isHome) browser.clearHiddenOn(browser.hostOf(active.url))
                 },
                 bookFile = browser.isCurrentBookFile(),
                 onOpenBookworm = {
@@ -708,6 +742,10 @@ fun AuroraApp(
                             sheet = ""
                             browser.pinCurrentToHome()
                         }
+                        "hideelement" -> {
+                            sheet = ""
+                            browser.startHideElement()
+                        }
                         else -> sheet = ""
                     }
                 }
@@ -804,6 +842,8 @@ fun AuroraApp(
                 isDefaultBrowser = isDefaultBrowser,
                 privateLock = browser.store.privateLock,
                 httpsOnly = browser.store.httpsOnly,
+                clearOnExit = browser.store.clearOnExit,
+                sendDnt = browser.store.sendDnt,
                 deviceSecure = deviceSecure,
                 onTogglePrivateLock = {
                     if (!browser.store.privateLock && !deviceSecure) {
@@ -816,6 +856,14 @@ fun AuroraApp(
                 onToggleHttpsOnly = {
                     browser.toggleHttpsOnly()
                     tip(if (browser.store.httpsOnly) "HTTPS-only on" else "HTTPS-only off")
+                },
+                onToggleClearOnExit = {
+                    browser.toggleClearOnExit()
+                    tip(if (browser.store.clearOnExit) "Clear on exit on" else "Clear on exit off")
+                },
+                onToggleDnt = {
+                    browser.toggleSendDnt()
+                    tip(if (browser.store.sendDnt) "Do Not Track on" else "Do Not Track off")
                 },
                 onClearCookies = { scope.launch { tip(browser.clearCookiesAndSiteData()) } },
                 onClearCache = { scope.launch { tip(browser.clearCache()) } },

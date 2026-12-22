@@ -115,13 +115,31 @@ fun AddressBar(
             dropKeyboard()
         }
     }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        Modifier.fillMaxWidth().background(if (privateTab) A.Graphite else Color.Transparent)
     ) {
+        if (privateTab) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IncognitoIcon(A.Gold, Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Incognito", color = A.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f).height(1.dp).background(A.GraphiteLine))
+                Spacer(Modifier.width(8.dp))
+                Text("Private browsing", color = A.Emerald, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
         Row(
-            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp)).background(A.Card)
-                .border(1.dp, if (focused) A.Emerald else A.Line, RoundedCornerShape(23.dp))
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+        Row(
+            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp))
+                .background(if (privateTab) A.Graphite2 else A.Card)
+                .border(1.dp, if (focused) A.Emerald else if (privateTab) A.Gold.copy(alpha = 0.60f) else A.Line, RoundedCornerShape(23.dp))
                 .padding(start = 13.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -213,6 +231,7 @@ fun AddressBar(
             Text("Ask Pally", color = A.EmeraldDeep, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Box(Modifier.size(1.dp).focusRequester(sink).focusable())
+        }
     }
 }
 
@@ -238,14 +257,14 @@ fun PageTabs(
                 val selected = tab.id == activeId
                 Row(
                     Modifier.height(36.dp).clip(RoundedCornerShape(18.dp))
-                        .background(if (selected) A.Emerald else A.Card2)
-                        .border(1.dp, if (selected) A.Emerald else A.Line, RoundedCornerShape(18.dp))
+                        .background(if (selected) A.Emerald else if (tab.isPrivate) A.Graphite2 else A.Card2)
+                        .border(1.dp, if (selected) A.Emerald else if (tab.isPrivate) A.Gold.copy(alpha = 0.55f) else A.Line, RoundedCornerShape(18.dp))
                         .clickable { onPick(tab) }
                         .padding(start = 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (tab.isPrivate) {
-                        Text("\uD83D\uDD76", fontSize = 11.sp, color = if (selected) A.EmeraldDeep else A.Gold)
+                        IncognitoIcon(if (selected) A.EmeraldDeep else A.Gold, Modifier.size(13.dp))
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
@@ -281,6 +300,8 @@ fun PageTabs(
 @Composable
 fun BottomNav(
     tabCount: Int,
+    privateTab: Boolean = false,
+    privateCount: Int = 0,
     downloadsBadge: String? = null,
     onBack: () -> Unit,
     onForward: () -> Unit,
@@ -291,22 +312,42 @@ fun BottomNav(
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clip(RoundedCornerShape(22.dp))
-            .background(A.Card2).border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(vertical = 6.dp),
+            .background(if (privateTab) A.Graphite else A.Card2)
+            .border(1.dp, if (privateTab) A.Gold.copy(alpha = 0.45f) else A.Line, RoundedCornerShape(22.dp)).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NavBtn("Back", Modifier.weight(1f), onClick = onBack) { BackIcon(A.Muted, Modifier.size(21.dp)) }
-        NavBtn("Forward", Modifier.weight(1f), onClick = onForward) { ForwardIcon(A.Muted, Modifier.size(21.dp)) }
-        NavBtn("Home", Modifier.weight(1f), onClick = onHome) { HomeIcon(A.Emerald, Modifier.size(21.dp)) }
-        NavBtn("Tabs", Modifier.weight(1f), badge = tabCount.toString(), onClick = onTabs) { TabsIcon(A.Text, Modifier.size(21.dp)) }
-        NavBtn("Downloads", Modifier.weight(1f), badge = downloadsBadge, onClick = onDownloads) { DownloadIcon(if (downloadsBadge != null) A.Emerald else A.Muted, Modifier.size(21.dp)) }
+        val dim = if (privateTab) A.Spy else A.Muted
+        NavBtn("Back", Modifier.weight(1f), onClick = onBack) { BackIcon(dim, Modifier.size(21.dp)) }
+        NavBtn("Forward", Modifier.weight(1f), onClick = onForward) { ForwardIcon(dim, Modifier.size(21.dp)) }
+        NavBtn("Home", Modifier.weight(1f), onClick = onHome) { HomeIcon(if (privateTab) A.Gold else A.Emerald, Modifier.size(21.dp)) }
+        if (privateTab) {
+            NavBtn("Tabs", Modifier.weight(1f), desc = "Incognito tabs", onClick = onTabs) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(13.dp)).background(A.Graphite2)
+                        .border(1.dp, A.Emerald, RoundedCornerShape(13.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IncognitoIcon(A.Gold, Modifier.size(15.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text(privateCount.toString(), color = A.Emerald, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                }
+            }
+        } else {
+            NavBtn("Tabs", Modifier.weight(1f), badge = tabCount.toString(), onClick = onTabs) { TabsIcon(A.Text, Modifier.size(21.dp)) }
+        }
+        NavBtn("Downloads", Modifier.weight(1f), badge = downloadsBadge, onClick = onDownloads) { DownloadIcon(if (downloadsBadge != null) A.Emerald else if (privateTab) A.Spy else A.Muted, Modifier.size(21.dp)) }
         NavBtn("More", Modifier.weight(1f), onClick = onMore) { MoreIcon(A.Gold, Modifier.size(21.dp)) }
     }
 }
 
 @Composable
-fun NavBtn(label: String, modifier: Modifier = Modifier, badge: String? = null, onClick: () -> Unit, icon: @Composable () -> Unit) {
+fun NavBtn(label: String, modifier: Modifier = Modifier, badge: String? = null, desc: String? = null, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val descText = desc
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).clickable { onClick() }.padding(vertical = 4.dp),
+        modifier.clip(RoundedCornerShape(14.dp))
+            .then(if (descText != null) Modifier.semantics { contentDescription = descText } else Modifier)
+            .clickable { onClick() }.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box {

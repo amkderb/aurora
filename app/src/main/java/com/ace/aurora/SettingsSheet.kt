@@ -59,9 +59,13 @@ fun SettingsSheet(
     isDefaultBrowser: Boolean,
     privateLock: Boolean = false,
     httpsOnly: Boolean = false,
+    clearOnExit: Boolean = false,
+    sendDnt: Boolean = false,
     deviceSecure: Boolean = false,
     onTogglePrivateLock: () -> Unit = {},
     onToggleHttpsOnly: () -> Unit = {},
+    onToggleClearOnExit: () -> Unit = {},
+    onToggleDnt: () -> Unit = {},
     onClearCookies: () -> Unit = {},
     onClearCache: () -> Unit = {},
     onTestNotification: () -> Unit = {},
@@ -221,6 +225,60 @@ fun SettingsSheet(
                 contentAlignment = if (httpsOnly) Alignment.CenterEnd else Alignment.CenterStart
             ) {
                 Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (httpsOnly) A.EmeraldDeep else A.Muted))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                .clickable { onToggleClearOnExit() }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DownloadIcon(if (clearOnExit) A.Emerald else A.Gold, Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Clear on exit", color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (clearOnExit) "Cookies, cache and site data are wiped next time Aurora opens"
+                    else "Cookies and site data stay until you clear them",
+                    color = A.Muted,
+                    fontSize = 11.sp
+                )
+            }
+            Text(if (clearOnExit) "ON" else "OFF", color = if (clearOnExit) A.Emerald else A.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.width(44.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (clearOnExit) A.Emerald else Color(0xFF283446)),
+                contentAlignment = if (clearOnExit) Alignment.CenterEnd else Alignment.CenterStart
+            ) {
+                Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (clearOnExit) A.EmeraldDeep else A.Muted))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                .clickable { onToggleDnt() }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ShieldIcon(if (sendDnt) A.Emerald else A.Gold, Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Send Do Not Track", color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (sendDnt) "Pages get DNT and GPC headers asking them not to track you"
+                    else "No tracking preference is sent to pages",
+                    color = A.Muted,
+                    fontSize = 11.sp
+                )
+            }
+            Text(if (sendDnt) "ON" else "OFF", color = if (sendDnt) A.Emerald else A.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.width(44.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (sendDnt) A.Emerald else Color(0xFF283446)),
+                contentAlignment = if (sendDnt) Alignment.CenterEnd else Alignment.CenterStart
+            ) {
+                Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (sendDnt) A.EmeraldDeep else A.Muted))
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -424,7 +482,7 @@ fun SettingsSheet(
             }
         }
         Spacer(Modifier.height(12.dp))
-        FooterLine("Aurora 2.7 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 2.8 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

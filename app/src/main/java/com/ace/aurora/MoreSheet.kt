@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,12 +44,17 @@ fun MoreSheet(
     siteBlocked: Boolean,
     siteDesktop: Boolean = false,
     siteDark: Boolean = false,
+    pageZoom: Int = 100,
+    hiddenCount: Int = 0,
     isDefaultBrowser: Boolean,
     onSetDefaultBrowser: () -> Unit,
     onToggleAds: () -> Unit,
     onToggleSiteAds: () -> Unit,
     onToggleSiteDesktop: () -> Unit = {},
     onToggleSiteDark: () -> Unit = {},
+    onZoomIn: () -> Unit = {},
+    onZoomOut: () -> Unit = {},
+    onUnhideSite: () -> Unit = {},
     bookFile: Boolean = false,
     onOpenBookworm: () -> Unit = {},
     onOpenSettings: () -> Unit,
@@ -123,8 +130,38 @@ fun MoreSheet(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MoreTile("Pin to home", Modifier.weight(1f), onClick = { onAction("pinhome") }) { HomeIcon(A.Gold, Modifier.size(20.dp)) }
+            MoreTile("Hide element", Modifier.weight(1f), onClick = { onAction("hideelement") }) { FindIcon(A.Gold, Modifier.size(20.dp)) }
             Spacer(Modifier.weight(1f))
-            Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Page zoom", color = A.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Make pages bigger or smaller on every site", color = A.Muted, fontSize = 11.sp)
+            }
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF182334)).border(1.dp, A.Line, CircleShape)
+                    .semantics { contentDescription = "Zoom out" }
+                    .clickable { onZoomOut() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("\u2212", color = A.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("${pageZoom}%", color = A.Emerald, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp), textAlign = TextAlign.Center)
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF182334)).border(1.dp, A.Line, CircleShape)
+                    .semantics { contentDescription = "Zoom in" }
+                    .clickable { onZoomIn() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("+", color = A.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
         }
         Spacer(Modifier.height(10.dp))
         Column(
@@ -199,6 +236,18 @@ fun MoreSheet(
                         Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (siteDark) A.EmeraldDeep else A.Muted))
                     }
                 }
+                if (hiddenCount > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth().clickable { onUnhideSite() }, verticalAlignment = Alignment.CenterVertically) {
+                        FindIcon(A.Gold, Modifier.size(16.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Show hidden on $siteHost ($hiddenCount)", color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Tap to bring hidden elements back", color = A.Muted, fontSize = 11.sp)
+                        }
+                        Text("SHOW", color = A.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -253,7 +302,7 @@ fun MoreSheet(
             }
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 2.7 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 2.8 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

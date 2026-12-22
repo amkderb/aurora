@@ -33,6 +33,13 @@ class AuroraStore(private val ctx: Context) {
         private set
     var httpsOnly: Boolean by mutableStateOf(prefs.getBoolean("https_only", false))
         private set
+    var clearOnExit: Boolean by mutableStateOf(prefs.getBoolean("clear_on_exit", false))
+        private set
+    var sendDnt: Boolean by mutableStateOf(prefs.getBoolean("send_dnt", false))
+        private set
+    var pageZoom: Int by mutableStateOf(prefs.getInt("page_zoom", 100))
+        private set
+    val hiddenEls = mutableStateListOf<String>()
     val allowedSites = mutableStateListOf<String>()
     val desktopSites = mutableStateListOf<String>()
     val shortcuts = mutableStateListOf<HomeShortcut>()
@@ -50,6 +57,7 @@ class AuroraStore(private val ctx: Context) {
         loadShortcuts()
         loadCustomEngines()
         loadDarkSites()
+        loadHiddenEls()
     }
 
     fun updateSearchEngine(id: String) {
@@ -379,6 +387,12 @@ class AuroraStore(private val ctx: Context) {
         root.put("shortcuts", sc)
         root.put("privateLock", privateLock)
         root.put("httpsOnly", httpsOnly)
+        root.put("clearOnExit", clearOnExit)
+        root.put("sendDnt", sendDnt)
+        root.put("pageZoom", pageZoom)
+        val hs = JSONArray()
+        hiddenEls.forEach { hs.put(it) }
+        root.put("hiddenEls", hs)
         return root.toString()
     }
 
@@ -486,6 +500,18 @@ class AuroraStore(private val ctx: Context) {
             }
             if (root.has("privateLock")) updatePrivateLock(root.optBoolean("privateLock", false))
             if (root.has("httpsOnly")) updateHttpsOnly(root.optBoolean("httpsOnly", false))
+            if (root.has("clearOnExit")) updateClearOnExit(root.optBoolean("clearOnExit", false))
+            if (root.has("sendDnt")) updateSendDnt(root.optBoolean("sendDnt", false))
+            if (root.has("pageZoom")) updatePageZoom(root.optInt("pageZoom", 100))
+            val hs = root.optJSONArray("hiddenEls")
+            if (hs != null) {
+                hiddenEls.clear()
+                for (i in 0 until hs.length()) {
+                    val e = hs.optString(i, "")
+                    if (e.contains("\t")) hiddenEls.add(e)
+                }
+                saveHiddenEls()
+            }
             "Backup restored"
         } catch (e: Throwable) {
             "Restore failed: ${e.message}"
@@ -526,6 +552,87 @@ class AuroraStore(private val ctx: Context) {
     fun updateHttpsOnly(on: Boolean) {
         httpsOnly = on
         prefs.edit().putBoolean("https_only", on).apply()
+    }
+
+    // ---- clear on exit ----
+    fun updateClearOnExit(on: Boolean) {
+        clearOnExit = on
+        prefs.edit().putBoolean("clear_on_exit", on).apply()
+        if (on) markDirtyForClear() else prefs.edit().putBoolean("clear_on_exit_pending", false).apply()
+    }
+
+    fun markDirtyForClear() {
+        prefs.edit().putBoolean("clear_on_exit_pending", true).apply()
+    }
+
+    fun consumePendingClear(): Boolean {
+        if (!clearOnExit) return false
+        val pending = prefs.getBoolean("clear_on_exit_pending", false)
+        if (pending) prefs.edit().putBoolean("clear_on_exit_pending", false).apply()
+        return pending
+    }
+
+    // ---- send do not track ----
+    fun updateSendDnt(on: Boolean) {
+        sendDnt = on
+        prefs.edit().putBoolean("send_dnt", on).apply()
+    }
+
+    // ---- page zoom ----
+    fun updatePageZoom(z: Int) {
+        val clamped = when {
+            z < 50 -> 50
+            z > 200 -> 200
+            else -> (z / 25) * 25
+        }
+        pageZoom = clamped
+        prefs.edit().putInt("page_zoom", clamped).apply()
+    }
+
+    // ---- hidden elements (per site, selector list) ----
+    private fun loadHiddenEls() {
+        try {
+            val raw = prefs.getString("hidden_els", "") ?: ""
+            hiddenEls.clear()
+            if (raw.isNotBlank()) {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val e = arr.optString(i, "")
+                    if (e.contains("\t")) hiddenEls.add(e)
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun saveHiddenEls() {
+        try {
+            val arr = JSONArray()
+            hiddenEls.forEach { arr.put(it) }
+            prefs.edit().putString("hidden_els", arr.toString()).apply()
+        } catch (_: Throwable) {}
+    }
+
+    fun hiddenFor(host: String): List<String> {
+        val prefix = host + "\t"
+        return hiddenEls.filter { it.startsWith(prefix) }.map { it.substring(prefix.length) }
+    }
+
+    fun hiddenCountFor(host: String): Int = hiddenFor(host).size
+
+    fun addHidden(host: String, selector: String): Boolean {
+        if (host.isBlank() || selector.isBlank()) return false
+        val entry = host + "\t" + selector
+        if (hiddenEls.contains(entry)) return false
+        if (hiddenEls.size >= 300) hiddenEls.removeAt(0)
+        hiddenEls.add(entry)
+        saveHiddenEls()
+        return true
+    }
+
+    fun clearHidden(host: String) {
+        val prefix = host + "\t"
+        hiddenEls.removeAll { it.startsWith(prefix) }
+        saveHiddenEls()
     }
 
     // ---- history ----

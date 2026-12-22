@@ -245,7 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 2.7" "AURORA 2.7" "$OUT/01-home.xml"
+check "home version 2.8" "AURORA 2.8" "$OUT/01-home.xml"
 check "home private button" "Private" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
@@ -270,10 +270,23 @@ dump_ui 03-more
 check "more sheet" "Block ads + trackers" "$OUT/03-more.xml"
 check "ad block toggle" "Block ads + trackers" "$OUT/03-more.xml"
 check "more detect tile" "Detect videos" "$OUT/03-more.xml"
-check "more site ads row" "Ads on example.com" "$OUT/03-more.xml"
+check "more site ads row" "Ads on example.com" "$OUT/03-more-bottom.xml"
 check "more copy link tile" "Copy link" "$OUT/03-more.xml"
 check "more read later tile" "Read later" "$OUT/03-more.xml"
 check "more reading list tile" "Reading list" "$OUT/03-more.xml"
+# 2.8: Page zoom row sits below the tiles: scroll a little, check it, tap zoom in to 125% and back
+adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 45 / 100)) 350 || true
+sleep 2
+dump_ui 03-more-zoom
+check "more zoom label" "Page zoom" "$OUT/03-more-zoom.xml"
+check "more zoom in button" "Zoom in" "$OUT/03-more-zoom.xml"
+check "more zoom out button" "Zoom out" "$OUT/03-more-zoom.xml"
+tap_text "Zoom in" exact || true
+sleep 2
+dump_ui 03-more-zoom2
+check "zoom applied 125" "125%" "$OUT/03-more-zoom2.xml"
+tap_text "Zoom out" exact || true
+sleep 2
 # The Import from Chrome row sits at the bottom of the scrollable More sheet: scroll down to it, check it, then reopen More at the top.
 adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
 sleep 1
@@ -314,6 +327,16 @@ tap_text "HTTPS-only" exact || true
 sleep 2
 dump_ui 03b3-https-off
 check "https only toggles off" "http:// links stay as typed" "$OUT/03b3-https-off.xml"
+check "settings clear on exit row" "Clear on exit" "$OUT/03b3-https-off.xml"
+check "settings dnt row" "Send Do Not Track" "$OUT/03b3-https-off.xml"
+tap_text "Send Do Not Track" exact || true
+sleep 2
+dump_ui 03b4-dnt-on
+check "dnt toggles on" "DNT and GPC headers" "$OUT/03b4-dnt-on.xml"
+tap_text "Clear on exit" exact || true
+sleep 2
+dump_ui 03b5-clear-on-exit
+check "clear on exit toggles on" "wiped next time Aurora opens" "$OUT/03b5-clear-on-exit.xml"
 check "settings default browser section" "DEFAULT BROWSER" "$OUT/03b-settings.xml"
 check "settings default browser status off" "Aurora isn't your default browser" "$OUT/03b-settings.xml"
 check "settings default browser button" "Make Aurora default browser" "$OUT/03b-settings.xml"
@@ -339,7 +362,7 @@ sleep 1
 adb shell input swipe $((W / 2)) $((H * 70 / 100)) $((W / 2)) $((H * 35 / 100)) 300 || true
 sleep 2
 dump_ui 03f-settings-custom
-check "settings about version" "Aurora 2.7" "$OUT/03f-settings-custom.xml"
+check "settings about version" "Aurora 2.8" "$OUT/03f-settings-custom.xml"
 check "settings custom search section" "CUSTOM SEARCH ENGINE" "$OUT/03f-settings-custom.xml"
 check "settings engine name field" "Engine name" "$OUT/03f-settings-custom.xml"
 check "settings engine url field" "Engine URL" "$OUT/03f-settings-custom.xml"
@@ -517,6 +540,7 @@ check "more save offline tile" "Save offline" "$OUT/06a-more-bottom.xml"
 check "more duplicate tab tile" "Duplicate tab" "$OUT/06a-more-bottom.xml"
 check "more close tab tile" "Close tab" "$OUT/06a-more-bottom.xml"
 check "more pin to home tile" "Pin to home" "$OUT/06a-more-bottom.xml"
+check "more hide element tile" "Hide element" "$OUT/06a-more-bottom.xml"
 tap_text "Save offline" exact || true
 sleep 5
 tap_nav 4
@@ -828,6 +852,69 @@ dump_ui 15b-youtube-detect
 check "youtube detect sonar button" "Download with Sonar" "$OUT/15b-youtube-detect.xml"
 check "youtube detect watch url" "www.youtube.com/watch?v=5_4WS58JiGI" "$OUT/15b-youtube-detect.xml"
 
+# 13) 2.8: Hide element picker on example.com, then the More sheet lists it and can show it again
+tap_text "Close" exact || adb shell input keyevent 4 || true
+sleep 1
+launch -a android.intent.action.VIEW -d "https://example.com/" | true
+sleep 12
+kb_off
+tap_nav 5
+sleep 2
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+sleep 1
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+sleep 2
+tap_text "Hide element" exact || true
+sleep 3
+tap_text "Example Domain" exact || tap_xy $((W / 2)) $((H / 3)) || true
+sleep 3
+shot 16-hide-el-picked 1
+tap_nav 5
+sleep 2
+adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 45 / 100)) 400 || true
+sleep 1
+adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 45 / 100)) 400 || true
+sleep 2
+dump_ui 16-hide-el-row
+check "hidden element site row" "Show hidden on example.com" "$OUT/16-hide-el-row.xml"
+tap_text "Show hidden on example.com" contains || true
+sleep 2
+dump_ui 16-hide-el-cleared
+if grep -q "Show hidden on example.com" "$OUT/16-hide-el-cleared.xml"; then echo "hidden element cleared: NO" >> "$OUT/checks.txt"; else echo "hidden element cleared: YES" >> "$OUT/checks.txt"; fi
+
+# 14) 2.8: Incognito look: private tab turns the top and bottom bars graphite with the spy icon + Incognito chip,
+# the private new tab page is a Chrome-style incognito card, and the Tabs sheet groups private tabs in their own section
+tap_text "Close sheet" exact || adb shell input keyevent 4 || true
+sleep 1
+tap_nav 2
+sleep 2
+tap_text "Private" exact || true
+sleep 2
+kb_off
+shot 17-incognito-home 1
+dump_ui 17-incognito-home
+check "incognito address chip" "Incognito" "$OUT/17-incognito-home.xml"
+check "incognito chip label" "Private browsing" "$OUT/17-incognito-home.xml"
+check "incognito home title" "You've gone Incognito" "$OUT/17-incognito-home.xml"
+check "incognito home history note" "History and cookies are not saved" "$OUT/17-incognito-home.xml"
+check "incognito home downloads note" "Downloads and bookmarks are still saved" "$OUT/17-incognito-home.xml"
+check "incognito home close button" "Close private tabs" "$OUT/17-incognito-home.xml"
+check "incognito bottom tabs pill" "Incognito tabs" "$OUT/17-incognito-home.xml"
+tap_nav 3
+sleep 2
+shot 17b-incognito-tabs 1
+dump_ui 17b-incognito-tabs
+check "private tabs section" "Private tabs" "$OUT/17b-incognito-tabs.xml"
+check "private tabs close all button" "Close all private tabs" "$OUT/17b-incognito-tabs.xml"
+check "private new tab button stays" "+ Private tab" "$OUT/17b-incognito-tabs.xml"
+tap_text "Close all private tabs" exact || true
+sleep 2
+shot 17c-after-private 1
+dump_ui 17c-after-private
+check "private tabs close returns home" "AURORA" "$OUT/17c-after-private.xml"
+if grep -q "You've gone Incognito" "$OUT/17c-after-private.xml"; then echo "private home gone after close: NO" >> "$OUT/checks.txt"; else echo "private home gone after close: YES" >> "$OUT/checks.txt"; fi
+if grep -q "Incognito tabs" "$OUT/17c-after-private.xml"; then echo "incognito bar cleared after close: NO" >> "$OUT/checks.txt"; else echo "incognito bar cleared after close: YES" >> "$OUT/checks.txt"; fi
+
 # Logs
 adb logcat -d | tr -d '\r' | grep -iE "swipe back|pull to refresh" > "$OUT/swipe.txt" || true
 check "swipe back handled by app" "swipe back" "$OUT/swipe.txt"
@@ -841,6 +928,12 @@ check "gecko ready" "gecko: ready" "$OUT/aurora.txt"
 check "content helper ready" "content helper ready" "$OUT/aurora.txt"
 check "page bridge connected" "page bridge connected" "$OUT/aurora.txt"
 check "ad shield ready" "ad shield ready" "$OUT/aurora.txt"
+check "clear on exit done" "clear on exit: done" "$OUT/aurora.txt"
+check "dnt on logged" "dnt on" "$OUT/aurora.txt"
+check "zoom logged" "zoom 125" "$OUT/aurora.txt"
+check "hide element picker started" "hide element: picker started" "$OUT/aurora.txt"
+check "element hidden logged" "hidden element host=example.com" "$OUT/aurora.txt"
+check "hidden cleared logged" "hidden cleared host=example.com" "$OUT/aurora.txt"
 if [ -s "$OUT/crash.txt" ]; then echo "crash: YES" >> "$OUT/checks.txt"; else echo "crash: NO" >> "$OUT/checks.txt"; fi
 echo "--- checks ---"
 cat "$OUT/checks.txt" || true

@@ -107,6 +107,8 @@ fun TabsSheet(
     val shownTabs = if (needle.isEmpty()) tabs else tabs.filter {
         it.label.lowercase().contains(needle) || it.url.lowercase().contains(needle)
     }
+    val normalShown = shownTabs.filter { !it.isPrivate }
+    val privateShown = shownTabs.filter { it.isPrivate }
     BaseSheet("Tabs", "${tabs.size} open \u00b7 grid", onClose) {
         if (tabs.size > 1) {
             SheetSearchField(q, "Search tabs") { q = it }
@@ -115,7 +117,7 @@ fun TabsSheet(
         if (shownTabs.isEmpty()) {
             Text("No matching tabs", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
         } else {
-            shownTabs.chunked(2).forEach { pair ->
+            normalShown.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { tab ->
                         val iAll = tabs.indexOf(tab)
@@ -129,6 +131,43 @@ fun TabsSheet(
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+        }
+        if (privateShown.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IncognitoIcon(A.Gold, Modifier.size(16.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("Private tabs", color = A.Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f).height(1.dp).background(A.GraphiteLine))
+                Spacer(Modifier.width(8.dp))
+                Text(privateShown.size.toString(), color = A.Emerald, fontSize = 12.sp, fontWeight = FontWeight.Black)
+            }
+            privateShown.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { tab ->
+                        val iAll = tabs.indexOf(tab)
+                        TabCard(
+                            tab, tab.id == activeId, Modifier.weight(1f), onPick, onCloseTab,
+                            canLeft = iAll > 0,
+                            canRight = iAll >= 0 && iAll < tabs.size - 1,
+                            onMove = onMove
+                        )
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Graphite2)
+                    .border(1.dp, A.Gold.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                    .clickable { onClosePrivate() }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Close all private tabs", color = A.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(8.dp))
         }
         if (tabs.isNotEmpty()) {
             Box(
@@ -149,8 +188,8 @@ fun TabsSheet(
                 Text("+ New tab", color = A.EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
             Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
-                    .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onNewPrivate() }.padding(vertical = 12.dp),
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Graphite)
+                    .border(1.dp, A.Gold.copy(alpha = 0.55f), RoundedCornerShape(16.dp)).clickable { onNewPrivate() }.padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text("+ Private tab", color = A.Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -201,16 +240,6 @@ fun TabsSheet(
                 Text("Bookmark all tabs", color = A.Emerald, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
-        if (tabs.any { it.isPrivate }) {
-            Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
-                    .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onClosePrivate() }.padding(vertical = 11.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("Close private tabs", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-        }
     }
 }
 
@@ -227,13 +256,14 @@ fun TabCard(
 ) {
     Column(
         modifier.height(92.dp).clip(RoundedCornerShape(16.dp))
-            .background(if (selected) Color(0xFF0F3323) else A.Card)
-            .border(1.dp, if (selected) A.Emerald else A.Line, RoundedCornerShape(16.dp))
+            .background(if (selected) (if (tab.isPrivate) Color(0xFF123024) else Color(0xFF0F3323)) else if (tab.isPrivate) A.Graphite else A.Card)
+            .border(1.dp, if (selected) A.Emerald else if (tab.isPrivate) A.Gold.copy(alpha = 0.55f) else A.Line, RoundedCornerShape(16.dp))
             .clickable { onPick(tab) }.padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (tab.isPrivate) {
-                Text("\uD83D\uDD76 ", fontSize = 11.sp, color = A.Gold)
+                IncognitoIcon(if (selected) A.Emerald else A.Gold, Modifier.size(12.dp))
+                Spacer(Modifier.width(4.dp))
             }
             Text(
                 tab.label,
