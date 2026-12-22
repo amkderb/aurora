@@ -271,7 +271,6 @@ check "more sheet" "Block ads + trackers" "$OUT/03-more.xml"
 check "ad block toggle" "Block ads + trackers" "$OUT/03-more.xml"
 check "more detect tile" "Detect videos" "$OUT/03-more.xml"
 check "more site ads row" "Ads on example.com" "$OUT/03-more.xml"
-check "more default browser row" "Default browser" "$OUT/03-more.xml"
 check "more copy link tile" "Copy link" "$OUT/03-more.xml"
 check "more read later tile" "Read later" "$OUT/03-more.xml"
 check "more reading list tile" "Reading list" "$OUT/03-more.xml"
@@ -281,6 +280,7 @@ sleep 1
 adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
 sleep 2
 dump_ui 03-more-bottom
+check "more default browser row" "Default browser" "$OUT/03-more-bottom.xml"
 check "more default browser status" "Aurora isn't your default browser" "$OUT/03-more-bottom.xml"
 check "more import chrome row" "Import from Chrome" "$OUT/03-more-bottom.xml"
 adb shell input keyevent 4 || true
@@ -433,6 +433,9 @@ sleep 1
 
 # 4b) Per-site desktop layout toggle
 tap_nav 5
+sleep 2
+# The 1.9 More sheet has an extra tile row: scroll down so the per-site switches sit fully on screen before tapping them
+adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 45 / 100)) 400 || true
 sleep 2
 dump_ui 06a-more-desktop
 check "site desktop row" "Desktop on amkderb.github.io" "$OUT/06a-more-desktop.xml"
