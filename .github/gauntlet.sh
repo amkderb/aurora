@@ -245,7 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 2.6" "AURORA 2.6" "$OUT/01-home.xml"
+check "home version 2.7" "AURORA 2.7" "$OUT/01-home.xml"
 check "home private button" "Private" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
@@ -339,7 +339,7 @@ sleep 1
 adb shell input swipe $((W / 2)) $((H * 70 / 100)) $((W / 2)) $((H * 35 / 100)) 300 || true
 sleep 2
 dump_ui 03f-settings-custom
-check "settings about version" "Aurora 2.6" "$OUT/03f-settings-custom.xml"
+check "settings about version" "Aurora 2.7" "$OUT/03f-settings-custom.xml"
 check "settings custom search section" "CUSTOM SEARCH ENGINE" "$OUT/03f-settings-custom.xml"
 check "settings engine name field" "Engine name" "$OUT/03f-settings-custom.xml"
 check "settings engine url field" "Engine URL" "$OUT/03f-settings-custom.xml"
@@ -448,6 +448,12 @@ check "reading list remove button" "Remove from reading list" "$OUT/05d-reading-
 check "reading list search field" "Search reading list" "$OUT/05d-reading-list.xml"
 check "reading list clear all" "Clear reading list" "$OUT/05d-reading-list.xml"
 check "reading list new tab button" "Open reading list item in new tab" "$OUT/05d-reading-list.xml"
+check "reading list sort toggle" "Sort reading list" "$OUT/05d-reading-list.xml"
+check "reading list sort label" "Newest" "$OUT/05d-reading-list.xml"
+tap_text "Sort reading list" exact || true
+sleep 2
+dump_ui 05d1-reading-sorted
+check "reading list sort toggles" "A-Z" "$OUT/05d1-reading-sorted.xml"
 tap_text "Search reading list" contains || true
 sleep 1
 adb shell input text "zzzz" || true
@@ -510,6 +516,7 @@ dump_ui 06a-more-bottom
 check "more save offline tile" "Save offline" "$OUT/06a-more-bottom.xml"
 check "more duplicate tab tile" "Duplicate tab" "$OUT/06a-more-bottom.xml"
 check "more close tab tile" "Close tab" "$OUT/06a-more-bottom.xml"
+check "more pin to home tile" "Pin to home" "$OUT/06a-more-bottom.xml"
 tap_text "Save offline" exact || true
 sleep 5
 tap_nav 4
@@ -538,6 +545,7 @@ check "link menu share link" "Share link" "$OUT/06b-link-menu.xml"
 check "link menu download link" "Download link" "$OUT/06b-link-menu.xml"
 check "link menu ask pally" "Ask Pally about link" "$OUT/06b-link-menu.xml"
 check "link menu read later" "Read later" "$OUT/06b-link-menu.xml"
+check "link menu bookmark link" "Bookmark link" "$OUT/06b-link-menu.xml"
 tap_text "Download link" exact || true
 sleep 6
 tap_nav 4
@@ -669,6 +677,7 @@ dump_ui 08b-suggest
 check "address search suggestion" "Search DuckDuckGo for" "$OUT/08b-suggest.xml"
 check "address suggestion hint" "Or enter a link" "$OUT/08b-suggest.xml"
 check "address clear button" "Clear address" "$OUT/08b-suggest.xml"
+check "suggestion new tab button" "Open suggestion in new tab" "$OUT/08b-suggest.xml"
 # 2.0: the suggestion check just typed into the focused address bar, so the soft keyboard is up.
 # One BACK closes the keyboard (the emulator does not reliably report mInputShown), then the nav taps land.
 adb shell input keyevent 4 || true
@@ -802,6 +811,22 @@ sleep 2
 shot 14-duplicate-tab 1
 dump_ui 14-duplicate-tab
 check "duplicate tab opens second tab" "2 open" "$OUT/14-duplicate-tab.xml"
+
+# 12) A YouTube watch URL is always found by Detect videos, even when the page itself cannot load
+launch -a android.intent.action.VIEW -d "https://m.youtube.com/watch?v=5_4WS58JiGI" | true
+sleep 14
+kb_off
+shot 15-youtube 1
+dump_ui 15-youtube
+check "youtube watch page opened" "youtube.com" "$OUT/15-youtube.xml"
+tap_nav 5
+sleep 2
+tap_text "Detect videos" contains || true
+sleep 8
+shot 15b-youtube-detect 1
+dump_ui 15b-youtube-detect
+check "youtube detect sonar button" "Download with Sonar" "$OUT/15b-youtube-detect.xml"
+check "youtube detect watch url" "www.youtube.com/watch?v=5_4WS58JiGI" "$OUT/15b-youtube-detect.xml"
 
 # Logs
 adb logcat -d | tr -d '\r' | grep -iE "swipe back|pull to refresh" > "$OUT/swipe.txt" || true

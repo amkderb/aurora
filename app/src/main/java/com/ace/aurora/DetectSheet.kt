@@ -133,7 +133,7 @@ fun DetectSheet(state: DetectState, onClose: () -> Unit, onRefresh: () -> Unit, 
             }
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Scans video/audio tags, source files, streams (.m3u8/.mpd), embeds, page data and player URLs")
+        FooterLine("Scans video/audio tags, source files, streams (.m3u8/.mpd), embeds, YouTube links, page data and player URLs")
         Spacer(Modifier.height(8.dp))
     }
 }

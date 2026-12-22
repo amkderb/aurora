@@ -221,9 +221,9 @@ class PageBridge {
         if (cont.isActive) cont.resume(result)
     }
 
-    suspend fun call(op: String, arg: String = "", timeoutMs: Long = 6000L): String {
+    suspend fun call(op: String, arg: String = "", timeoutMs: Long = 6000L, waitPortMs: Long = 8000L): String {
         var waited = 0L
-        while (port == null && waited < 8000L) {
+        while (port == null && waited < waitPortMs) {
             delay(100)
             waited += 100
         }
@@ -1026,9 +1026,16 @@ class AuroraBrowser(private val app: Context) {
     fun resetShortcuts() = store.resetShortcuts()
     fun pinCurrentToHome(): Boolean {
         val tab = activeTab ?: return false
-        if (tab.isHome || !tab.url.startsWith("http")) return false
+        if (tab.isHome || !tab.url.startsWith("http")) {
+            tip("Open a page first")
+            return false
+        }
+        if (store.shortcuts.any { it.url == tab.url }) {
+            tip("Already on home")
+            return false
+        }
         val ok = store.addShortcut(tab.title.ifBlank { titleForUrl(tab.url) }, tab.url)
-        if (ok) tip("Pinned to home")
+        if (ok) tip("Pinned to home") else tip("Home is full - remove a shortcut first")
         return ok
     }
 
@@ -1386,6 +1393,17 @@ class AuroraBrowser(private val app: Context) {
         return added
     }
 
+    fun bookmarkFromLink(url: String, label: String): Boolean {
+        if (!url.startsWith("http")) {
+            tip("Can't bookmark that link")
+            return false
+        }
+        val title = label.trim().ifBlank { titleForUrl(url) }
+        val added = store.toggleBookmark(url, title)
+        tip(if (added) "Bookmarked" else "Bookmark removed")
+        return added
+    }
+
     fun copyCurrentLink(): Boolean {
         val tab = activeTab ?: return false
         if (tab.isHome || !tab.url.startsWith("http")) {
@@ -1611,37 +1629,61 @@ class AuroraBrowser(private val app: Context) {
         }
         out.pageUrl = tab.url
         out.pageTitle = tab.title
-        val raw = try {
-            tab.bridge?.call("detect", timeoutMs = 9000)
+        val ytId = youtubeVideoId(tab.url)
+        val list = ArrayList<VideoItem>()
+        fun readRaw(raw: String?) {
+            if (raw.isNullOrBlank() || raw == "null") return
+            try {
+                val o = JSONObject(raw)
+                if (!o.optBoolean("ok", false)) {
+                    if (out.error.isBlank()) out.error = o.optString("error", "Scan failed")
+                    return
+                }
+                val arr = o.optJSONArray("items") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val it = arr.optJSONObject(i) ?: continue
+                    val u = it.optString("url", "")
+                    if (u.isBlank()) continue
+                    if (list.any { x -> x.url == u }) continue
+                    list.add(VideoItem(u, it.optString("kind", "video"), it.optString("title", ""), it.optString("meta", "")))
+                }
+                out.pageTitle = o.optString("pageTitle", tab.title)
+                out.pageUrl = o.optString("url", tab.url)
+            } catch (e: Exception) {
+                if (out.error.isBlank()) out.error = "Scan failed: ${e.message}"
+            }
+        }
+        // On a YouTube watch page we already know the video, so don't sit waiting long on the page scanner.
+        val firstRaw = try {
+            tab.bridge?.call("detect", timeoutMs = if (ytId != null) 3000L else 9000L, waitPortMs = if (ytId != null) 900L else 8000L)
         } catch (_: Throwable) {
             null
         } ?: "null"
+        readRaw(firstRaw)
+        // Single-page apps (YouTube, X, TikTok) often fill in the video just after the page stops loading.
+        if (list.isEmpty() && ytId == null && (tab.loading || tab.progress < 100)) {
+            delay(2000)
+            val again = try {
+                tab.bridge?.call("detect", timeoutMs = 9000)
+            } catch (_: Throwable) {
+                null
+            } ?: "null"
+            readRaw(again)
+        }
+        if (ytId != null) {
+            val watch = "https://www.youtube.com/watch?v=$ytId"
+            val have = list.any { it.url == watch || (youtubeVideoId(it.url) == ytId && it.kind == "video") }
+            if (!have) {
+                val cleanTitle = tab.title.trim().removeSuffix(" - YouTube").trim().ifBlank { "YouTube video $ytId" }
+                list.add(0, VideoItem(watch, "video", cleanTitle, "YouTube"))
+            }
+        }
         out.scanned = true
-        if (raw == "null" || raw.isBlank()) {
+        if (list.isEmpty() && (firstRaw == "null" || firstRaw.isBlank()) && out.error.isBlank()) {
             out.error = "The page scanner didn't answer. Try again once the page loads."
-            return out
         }
-        try {
-            val o = JSONObject(raw)
-            if (!o.optBoolean("ok", false)) {
-                out.error = o.optString("error", "Scan failed")
-                return out
-            }
-            val arr = o.optJSONArray("items") ?: JSONArray()
-            val list = ArrayList<VideoItem>()
-            for (i in 0 until arr.length()) {
-                val it = arr.optJSONObject(i) ?: continue
-                val u = it.optString("url", "")
-                if (u.isBlank()) continue
-                list.add(VideoItem(u, it.optString("kind", "video"), it.optString("title", ""), it.optString("meta", "")))
-            }
-            out.items = list
-            out.pageTitle = o.optString("pageTitle", tab.title)
-            out.pageUrl = o.optString("url", tab.url)
-            Log.i(TAG, "gecko: detect found ${list.size} on ${out.pageUrl}")
-        } catch (e: Exception) {
-            out.error = "Scan failed: ${e.message}"
-        }
+        out.items = list
+        Log.i(TAG, "gecko: detect found ${list.size} on ${out.pageUrl}")
         return out
     }
 
@@ -1887,6 +1929,38 @@ class AuroraBrowser(private val app: Context) {
             tip("Link copied - paste it in Sonar")
         }
     }
+}
+
+/**
+ * Pulls the video id out of a YouTube watch, shorts, live, embed or youtu.be link
+ * (m.youtube.com, www.youtube.com, youtube.com, music.youtube.com, youtu.be).
+ */
+fun youtubeVideoId(rawUrl: String): String? {
+    val s = rawUrl.trim()
+    if (s.isBlank()) return null
+    val u = try {
+        android.net.Uri.parse(s)
+    } catch (_: Throwable) {
+        return null
+    }
+    val host = (u.host ?: "").lowercase().removePrefix("www.").removePrefix("m.")
+    val segs = u.pathSegments ?: emptyList()
+    val id: String? = try {
+        when {
+            host == "youtu.be" -> segs.firstOrNull()
+            host == "youtube.com" || host == "music.youtube.com" || host.endsWith(".youtube.com") -> when {
+                segs.firstOrNull() == "watch" -> u.getQueryParameter("v")
+                segs.size >= 2 && (segs[0] == "shorts" || segs[0] == "live" || segs[0] == "embed" || segs[0] == "v") -> segs[1]
+                else -> null
+            }
+            else -> null
+        }
+    } catch (_: Throwable) {
+        null
+    }
+    val clean = (id ?: "").trim().takeWhile { it.isLetterOrDigit() || it == '_' || it == '-' }
+    if (clean.length < 6) return null
+    return clean
 }
 
 fun searchUrlFor(engine: String, query: String): String {

@@ -108,7 +108,7 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             StatsStrip(stats)
             Spacer(Modifier.height(12.dp))
-            FooterLine("AURORA 2.6 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            FooterLine("AURORA 2.7 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
             Spacer(Modifier.height(10.dp))
         }
     }

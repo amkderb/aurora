@@ -56,6 +56,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -288,6 +290,17 @@ fun AuroraApp(
                             Column(Modifier.weight(1f)) {
                                 Text(s.title, color = A.Text, fontSize = 13.sp, maxLines = 1)
                                 Text(s.url, color = A.Muted, fontSize = 10.sp, maxLines = 1)
+                            }
+                            Box(
+                                Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .semantics { contentDescription = "Open suggestion in new tab" }
+                                    .clickable {
+                                        dropAddressKeyboard()
+                                        browser.newTab(s.url)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("\u2197", color = A.Gold, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                             }
                         }
                     }
@@ -556,6 +569,11 @@ fun AuroraApp(
                         browser.linkMenu = null
                         browser.addReadingFromLink(target.url, target.label)
                     },
+                    linkBookmarked = browser.store.isBookmarked(target.url),
+                    onBookmarkLink = {
+                        browser.linkMenu = null
+                        browser.bookmarkFromLink(target.url, target.label)
+                    },
                     onClose = { browser.linkMenu = null }
                 )
             }
@@ -685,6 +703,10 @@ fun AuroraApp(
                         "closetab" -> {
                             sheet = ""
                             browser.closeActiveTab()
+                        }
+                        "pinhome" -> {
+                            sheet = ""
+                            browser.pinCurrentToHome()
                         }
                         else -> sheet = ""
                     }
@@ -903,11 +925,7 @@ fun AuroraApp(
                     browser.resetShortcuts()
                     tip("Shortcuts reset")
                 },
-                onPinCurrent = {
-                    val ok = browser.pinCurrentToHome()
-                    if (!ok) tip("Open a page first")
-                    ok
-                },
+                onPinCurrent = { browser.pinCurrentToHome() },
                 onClose = { sheet = "" }
             )
         }

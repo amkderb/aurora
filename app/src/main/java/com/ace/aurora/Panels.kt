@@ -294,6 +294,8 @@ fun LinkSheet(
     onSonar: () -> Unit = {},
     onAskPally: () -> Unit = {},
     onReadLater: () -> Unit = {},
+    linkBookmarked: Boolean = false,
+    onBookmarkLink: () -> Unit = {},
     onClose: () -> Unit
 ) {
     val title = when (target.kind) {
@@ -356,13 +358,28 @@ fun LinkSheet(
             )
         }
         Spacer(Modifier.height(8.dp))
-        Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
-                .border(1.dp, A.Line, RoundedCornerShape(16.dp))
-                .clickable { onReadLater() }.padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("Read later", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                    .clickable { onReadLater() }.padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Read later", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                    .clickable { onBookmarkLink() }.padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    if (linkBookmarked) "Bookmarked \u2713" else "Bookmark link",
+                    color = if (linkBookmarked) A.Emerald else A.Text,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
         Box(
@@ -831,10 +848,12 @@ fun HistorySheet(
 @Composable
 fun ReadingListSheet(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onOpenNewTab: (ReadingItem) -> Unit = {}, onRemove: (ReadingItem) -> Unit, onClearAll: () -> Unit = {}, onClose: () -> Unit) {
     var q by remember { mutableStateOf("") }
+    var sortAz by remember { mutableStateOf(false) }
     val needle = q.trim().lowercase()
     val shown = if (needle.isEmpty()) items else items.filter {
         it.title.lowercase().contains(needle) || it.url.lowercase().contains(needle)
     }
+    val ordered = if (sortAz) shown.sortedBy { it.title.lowercase() } else shown
     BaseSheet("Reading list", if (items.isEmpty()) "" else "${shown.size} of ${items.size} saved to read later", onClose) {
         if (items.isEmpty()) {
             Text(
@@ -844,12 +863,24 @@ fun ReadingListSheet(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, on
                 modifier = Modifier.padding(vertical = 14.dp)
             )
         } else {
-            SheetSearchField(q, "Search reading list") { q = it }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SheetSearchField(q, "Search reading list") { q = it } }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(A.Card)
+                        .border(1.dp, A.Line, RoundedCornerShape(12.dp))
+                        .semantics { contentDescription = "Sort reading list" }
+                        .clickable { sortAz = !sortAz }.padding(horizontal = 10.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (sortAz) "A-Z" else "Newest", color = A.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             Spacer(Modifier.height(8.dp))
             if (shown.isEmpty()) {
                 Text("No matching reading list", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
             } else {
-            shown.take(60).forEach { item ->
+            ordered.take(60).forEach { item ->
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
                         .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))

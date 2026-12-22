@@ -25,6 +25,105 @@
   var MEDIA_RE = /\.(mp4|webm|m3u8|mpd|mkv|mov|m4v|avi|flv|3gp|m4a|mp3|aac|ogg|oga|opus|wav|flac|weba)(\?|#|$)/i;
   var AUDIO_RE = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|weba)(\?|#|$)/i;
 
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // YouTube video id from any watch / shorts / live / embed / youtu.be link.
+  function ytVideoIdFromUrl(u) {
+    try {
+      var url = new URL(u, location.href);
+      var host = (url.hostname || "").toLowerCase().replace(/^(www|m|music)\./, "");
+      var path = url.pathname || "";
+      var id = null;
+      if (host === "youtu.be") {
+        id = path.slice(1).split("/")[0];
+      } else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+        if (path === "/watch") id = url.searchParams.get("v");
+        else {
+          var m = path.match(/^\/(shorts|live|embed|v)\/([^\/?#]+)/);
+          if (m) id = m[2];
+        }
+      }
+      id = (id || "").replace(/[^A-Za-z0-9_-]/g, "");
+      return id.length >= 6 ? id : null;
+    } catch (e) { return null; }
+  }
+
+  // Balanced {...} starting at startBrace, so a giant inline player JSON can be parsed safely.
+  function balancedJson(text, startBrace) {
+    var depth = 0, inStr = false, esc = false;
+    for (var i = startBrace; i < text.length; i++) {
+      var c = text.charAt(i);
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === "\\") esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') { inStr = true; continue; }
+      if (c === "{") depth++;
+      else if (c === "}") {
+        depth--;
+        if (depth === 0) return text.slice(startBrace, i + 1);
+      }
+    }
+    return null;
+  }
+
+  // window.ytInitialPlayerResponse from the page's own JS world, or from an inline script tag.
+  function ytPlayer() {
+    try {
+      var pw = window;
+      try { if (window.wrappedJSObject) pw = window.wrappedJSObject; } catch (e) {}
+      try {
+        var direct = pw ? pw.ytInitialPlayerResponse : null;
+        if (direct && direct.videoDetails) return direct;
+      } catch (e) {}
+    } catch (e) {}
+    try {
+      var scripts = document.querySelectorAll("script");
+      for (var i = 0; i < scripts.length; i++) {
+        var t = scripts[i].textContent || "";
+        var idx = t.indexOf("ytInitialPlayerResponse");
+        if (idx < 0) continue;
+        var eq = t.indexOf("=", idx);
+        if (eq < 0) continue;
+        var b = t.indexOf("{", eq);
+        if (b < 0 || b - eq > 40) continue;
+        var js = balancedJson(t, b);
+        if (!js) continue;
+        try {
+          var o = JSON.parse(js);
+          if (o && o.videoDetails) return o;
+        } catch (e2) {}
+      }
+    } catch (e) {}
+    try {
+      var pw2 = window;
+      try { if (window.wrappedJSObject) pw2 = window.wrappedJSObject; } catch (e) {}
+      var data = pw2 ? pw2.ytInitialData : null;
+      if (data && data.videoDetails) return data;
+    } catch (e) {}
+    return null;
+  }
+
+  // Elements including everything inside open shadow roots.
+  function deepAll(root, sel, out, depth) {
+    if (!root || depth > 6) return out;
+    try {
+      var found = root.querySelectorAll(sel);
+      for (var i = 0; i < found.length; i++) out.push(found[i]);
+    } catch (e) {}
+    try {
+      var all = root.querySelectorAll("*");
+      for (var j = 0; j < all.length; j++) {
+        var sr = null;
+        try { sr = all[j].shadowRoot; } catch (e) {}
+        if (sr) deepAll(sr, sel, out, depth + 1);
+      }
+    } catch (e) {}
+    return out;
+  }
+
   function detect() {
     var out = [];
     var seen = {};
@@ -44,8 +143,35 @@
         meta: (meta || "").slice(0, 80)
       });
     }
+    // YouTube: the page URL alone is a video; take title and length from the player data when it is there
     try {
-      var media = document.querySelectorAll("video, audio");
+      var pageId = ytVideoIdFromUrl(location.href);
+      if (pageId) {
+        var player = ytPlayer();
+        var vd = player && player.videoDetails ? player.videoDetails : null;
+        var ytTitle = vd && vd.title ? ("" + vd.title) : ("" + (document.title || "")).replace(/\s*-\s*YouTube\s*$/i, "");
+        var ytTitleClean = (ytTitle || "YouTube video").slice(0, 120);
+        var lenSec = vd && vd.lengthSeconds ? parseInt(vd.lengthSeconds, 10) : 0;
+        var ytMeta = lenSec > 0 ? (fmtDur(lenSec) + " \u00b7 YouTube") : "YouTube";
+        add("https://www.youtube.com/watch?v=" + pageId, "video", ytTitleClean, ytMeta);
+        try {
+          var sd = player && player.streamingData ? player.streamingData : null;
+          var fmts = [];
+          if (sd) {
+            if (sd.formats && sd.formats.length) fmts = fmts.concat(sd.formats);
+            if (sd.adaptiveFormats && sd.adaptiveFormats.length) fmts = fmts.concat(sd.adaptiveFormats);
+          }
+          for (var fq = 0; fq < fmts.length && fq < 24; fq++) {
+            var fm = fmts[fq] || {};
+            if (!fm.url) continue;
+            var isAud = ("" + (fm.mimeType || "")).indexOf("audio") === 0;
+            add(fm.url, isAud ? "audio" : "stream", ytTitleClean, [fm.qualityLabel || fm.quality || (isAud ? "audio" : "video"), ("" + (fm.mimeType || "")).split(";")[0]].filter(Boolean).join(" \u00b7 "));
+          }
+        } catch (e) {}
+      }
+    } catch (e) {}
+    try {
+      var media = deepAll(document, "video, audio", [], 0);
       for (var i = 0; i < media.length; i++) {
         var el = media[i];
         var isV = el.tagName.toLowerCase() === "video";
@@ -241,6 +367,18 @@
     } catch (e) {}
   }
 
+  // Single-page apps fill in the player a moment after load: re-scan for ~2 s while nothing is found
+  async function detectWhenReady() {
+    var res = detect();
+    if (res.count > 0) return res;
+    for (var t = 0; t < 3; t++) {
+      await sleep(650);
+      res = detect();
+      if (res.count > 0) return res;
+    }
+    return res;
+  }
+
   port.onMessage.addListener(function (msg) {
     if (!msg) return;
     if (msg.id === undefined || msg.id === null) {
@@ -253,7 +391,7 @@
     if (op === "ping") {
       respond(id, { ok: true, url: location.href, title: document.title || "", vw: innerWidth, vh: innerHeight });
     } else if (op === "detect") {
-      respond(id, detect());
+      detectWhenReady().then(function (r) { respond(id, r); }, function (e) { respond(id, { ok: false, error: String(e) }); });
     } else if (op === "reader") {
       respond(id, reader());
     } else if (op === "pageHtml") {
