@@ -6,7 +6,7 @@ APK=gauntlet-apk/aurora.apk
 PKG=com.ace.aurora
 
 # Every adb call gets a time limit so one stuck command can never hang the run.
-adb() { timeout "${ADB_TIMEOUT:-45}" command adb "$@"; }
+adb() { timeout "${ADB_TIMEOUT:-45}" adb "$@"; }
 
 mkdir -p "$OUT"
 ADB_TIMEOUT=90 adb wait-for-device
