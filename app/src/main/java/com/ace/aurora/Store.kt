@@ -31,6 +31,9 @@ class AuroraStore(private val ctx: Context) {
     val allowedSites = mutableStateListOf<String>()
     val desktopSites = mutableStateListOf<String>()
     val shortcuts = mutableStateListOf<HomeShortcut>()
+    val customEngines = mutableStateListOf<CustomEngine>()
+    val darkSites = mutableStateListOf<String>()
+    val lightSites = mutableStateListOf<String>()
 
     init {
         loadHistory()
@@ -40,11 +43,121 @@ class AuroraStore(private val ctx: Context) {
         loadSites()
         loadDesktopSites()
         loadShortcuts()
+        loadCustomEngines()
+        loadDarkSites()
     }
 
     fun setSearchEngine(id: String) {
         searchEngine = id
         prefs.edit().putString("search_engine", id).apply()
+    }
+
+    fun engineLabel(id: String): String {
+        if (id.startsWith("custom:")) return id.removePrefix("custom:")
+        return SEARCH_ENGINES.firstOrNull { it.first == id }?.second ?: "DuckDuckGo"
+    }
+
+    fun searchUrl(query: String): String {
+        if (searchEngine.startsWith("custom:")) {
+            val nm = searchEngine.removePrefix("custom:")
+            val e = customEngines.firstOrNull { it.name == nm }
+            if (e != null) return customSearchUrl(e.url, query)
+        }
+        return searchUrlFor(searchEngine, query)
+    }
+
+    private fun loadCustomEngines() {
+        try {
+            val s = prefs.getString("custom_engines", "") ?: ""
+            customEngines.clear()
+            if (s.isNotBlank()) {
+                val arr = JSONArray(s)
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val n = o.optString("n", "")
+                    val u = o.optString("u", "")
+                    if (n.isNotBlank() && u.isNotBlank()) customEngines.add(CustomEngine(n, u))
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun saveCustomEngines() {
+        try {
+            val arr = JSONArray()
+            customEngines.forEach { arr.put(JSONObject().put("n", it.name).put("u", it.url)) }
+            prefs.edit().putString("custom_engines", arr.toString()).apply()
+        } catch (_: Throwable) {}
+    }
+
+    fun addCustomEngine(rawName: String, rawUrl: String): Boolean {
+        val name = rawName.trim().take(24)
+        var u = rawUrl.trim()
+        if (name.isBlank() || u.isBlank()) return false
+        if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
+        if (!u.contains("%s")) {
+            u += if (u.contains("?")) "&q=%s" else "?q=%s"
+        }
+        if (customEngines.any { it.name.equals(name, true) }) return false
+        if (SEARCH_ENGINES.any { it.second.equals(name, true) }) return false
+        if (customEngines.size >= 6) return false
+        customEngines.add(CustomEngine(name, u))
+        saveCustomEngines()
+        return true
+    }
+
+    fun removeCustomEngine(name: String) {
+        customEngines.removeAll { it.name == name }
+        if (searchEngine == "custom:$name") setSearchEngine("duckduckgo")
+        saveCustomEngines()
+    }
+
+    private fun loadDarkSites() {
+        try {
+            val d = prefs.getString("dark_sites", "") ?: ""
+            val l = prefs.getString("light_sites", "") ?: ""
+            darkSites.clear()
+            lightSites.clear()
+            if (d.isNotBlank()) {
+                val arr = JSONArray(d)
+                for (i in 0 until arr.length()) {
+                    val h = arr.optString(i, "")
+                    if (h.isNotBlank()) darkSites.add(h)
+                }
+            }
+            if (l.isNotBlank()) {
+                val arr = JSONArray(l)
+                for (i in 0 until arr.length()) {
+                    val h = arr.optString(i, "")
+                    if (h.isNotBlank()) lightSites.add(h)
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun saveDarkSites() {
+        try {
+            val d = JSONArray()
+            darkSites.forEach { d.put(it) }
+            val l = JSONArray()
+            lightSites.forEach { l.put(it) }
+            prefs.edit().putString("dark_sites", d.toString()).putString("light_sites", l.toString()).apply()
+        } catch (_: Throwable) {}
+    }
+
+    fun siteForceDark(host: String, global: Boolean): Boolean {
+        if (host.isBlank()) return global
+        if (darkSites.contains(host)) return true
+        if (lightSites.contains(host)) return false
+        return global
+    }
+
+    fun setSiteForceDark(host: String, on: Boolean) {
+        if (host.isBlank()) return
+        darkSites.removeAll { it == host }
+        lightSites.removeAll { it == host }
+        if (on) darkSites.add(host) else lightSites.add(host)
+        saveDarkSites()
     }
 
     // ---- per-site ad block pause ----
@@ -230,6 +343,15 @@ class AuroraStore(private val ctx: Context) {
         val ds = JSONArray()
         desktopSites.forEach { ds.put(it) }
         root.put("desktopSites", ds)
+        val dsDark = JSONArray()
+        darkSites.forEach { dsDark.put(it) }
+        root.put("darkSites", dsDark)
+        val dsLight = JSONArray()
+        lightSites.forEach { dsLight.put(it) }
+        root.put("lightSites", dsLight)
+        val ce = JSONArray()
+        customEngines.forEach { ce.put(JSONObject().put("n", it.name).put("u", it.url)) }
+        root.put("customEngines", ce)
         val sc = JSONArray()
         shortcuts.forEach { sc.put(JSONObject().put("l", it.label).put("u", it.url)) }
         root.put("shortcuts", sc)
@@ -295,6 +417,34 @@ class AuroraStore(private val ctx: Context) {
                     if (host.isNotBlank()) desktopSites.add(host)
                 }
                 saveDesktopSites()
+            }
+            val dk = root.optJSONArray("darkSites")
+            if (dk != null) {
+                darkSites.clear()
+                for (i in 0 until dk.length()) {
+                    val host = dk.optString(i, "")
+                    if (host.isNotBlank()) darkSites.add(host)
+                }
+            }
+            val lt = root.optJSONArray("lightSites")
+            if (lt != null) {
+                lightSites.clear()
+                for (i in 0 until lt.length()) {
+                    val host = lt.optString(i, "")
+                    if (host.isNotBlank()) lightSites.add(host)
+                }
+            }
+            if (dk != null || lt != null) saveDarkSites()
+            val ceng = root.optJSONArray("customEngines")
+            if (ceng != null) {
+                customEngines.clear()
+                for (i in 0 until ceng.length()) {
+                    val o = ceng.optJSONObject(i) ?: continue
+                    val n = o.optString("n", "")
+                    val u = o.optString("u", "")
+                    if (n.isNotBlank() && u.isNotBlank()) customEngines.add(CustomEngine(n, u))
+                }
+                saveCustomEngines()
             }
             val sc = root.optJSONArray("shortcuts")
             if (sc != null) {

@@ -62,6 +62,7 @@ class DetectState {
     var pageUrl: String by mutableStateOf("")
 }
 
+data class CustomEngine(val name: String, val url: String)
 data class ClosedTab(val url: String, val title: String)
 data class HomeShortcut(val label: String, val url: String)
 data class SessionTab(val url: String, val title: String, val active: Boolean)

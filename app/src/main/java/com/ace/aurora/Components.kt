@@ -269,6 +269,7 @@ fun PageTabs(
 @Composable
 fun BottomNav(
     tabCount: Int,
+    downloadsBadge: String? = null,
     onBack: () -> Unit,
     onForward: () -> Unit,
     onHome: () -> Unit,
@@ -285,7 +286,7 @@ fun BottomNav(
         NavBtn("Forward", Modifier.weight(1f), onClick = onForward) { ForwardIcon(A.Muted, Modifier.size(21.dp)) }
         NavBtn("Home", Modifier.weight(1f), onClick = onHome) { HomeIcon(A.Emerald, Modifier.size(21.dp)) }
         NavBtn("Tabs", Modifier.weight(1f), badge = tabCount.toString(), onClick = onTabs) { TabsIcon(A.Text, Modifier.size(21.dp)) }
-        NavBtn("Downloads", Modifier.weight(1f), onClick = onDownloads) { DownloadIcon(A.Muted, Modifier.size(21.dp)) }
+        NavBtn("Downloads", Modifier.weight(1f), badge = downloadsBadge, onClick = onDownloads) { DownloadIcon(if (downloadsBadge != null) A.Emerald else A.Muted, Modifier.size(21.dp)) }
         NavBtn("More", Modifier.weight(1f), onClick = onMore) { MoreIcon(A.Gold, Modifier.size(21.dp)) }
     }
 }

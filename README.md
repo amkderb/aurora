@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 1.7 (versionCode 9)
+- Package: `com.ace.aurora`, version 1.8 (versionCode 10)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,18 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 1.8
+
+- Pull to refresh: pull down from the top of a page that is scrolled to the top to reload it (asks the page its scroll position first, so it never fires mid-article)
+- Downloads badge: the Downloads button on the bottom bar shows a gold count while a download is running
+- Tab reorder: move any tab left or right from the Tabs sheet with the arrow buttons on each card
+- Reader read-aloud: Listen / Stop button in Reader mode speaks the article title and text with the phone's text-to-speech, stops and releases the engine when the reader closes
+- Custom search engines: Settings has a Custom search engine section with Engine name and Engine URL (%s for the query), an Add search engine button, and a Remove button on each one; custom engines become chips you can select like the built-in ones, and searches use your template
+- Per-site force dark: More sheet has a Dark on <site> switch next to Desktop on <site>; it overrides the global Force dark for that host (on or off)
+- Home recent clear: a Clear button on the RECENT card on the home screen wipes recent history
+- Link menu: long-press menu has an Ask Pally about link button that sends the link to Pally's WhatsApp chat
+- Backup now carries custom engines and per-site dark settings
 
 ## What is new in 1.7
 

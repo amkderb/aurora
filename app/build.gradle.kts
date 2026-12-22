@@ -13,8 +13,8 @@ android {
         applicationId = "com.ace.aurora"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.7"
+        versionCode = 10
+        versionName = "1.8"
         buildConfigField("String", "GIT_SHA", "\"${System.getenv("GITHUB_SHA") ?: "local"}\"")
         if (includeX86) {
             ndk {

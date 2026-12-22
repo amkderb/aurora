@@ -396,6 +396,11 @@ fun AuroraApp(
                         onEditShortcuts = {
                             dropAddressKeyboard()
                             sheet = "shortcuts"
+                        },
+                        onClearRecent = {
+                            dropAddressKeyboard()
+                            browser.clearHistory()
+                            tip("Recent cleared")
                         }
                     )
                 }
@@ -409,6 +414,7 @@ fun AuroraApp(
             )
             BottomNav(
                 tabCount = browser.tabs.size,
+                downloadsBadge = browser.store.downloads.count { it.status == "downloading" }.takeIf { it > 0 }?.toString(),
                 onBack = { dropAddressKeyboard(); browser.goBack() },
                 onForward = { dropAddressKeyboard(); browser.goForward() },
                 onHome = { dropAddressKeyboard(); browser.goHome() },
@@ -472,6 +478,10 @@ fun AuroraApp(
                         browser.linkMenu = null
                         browser.sendToSonar(target.url)
                     },
+                    onAskPally = {
+                        browser.linkMenu = null
+                        browser.askPallyLink(target.url)
+                    },
                     onClose = { browser.linkMenu = null }
                 )
             }
@@ -492,6 +502,7 @@ fun AuroraApp(
                 siteHost = if (active != null && !active.isHome) browser.hostOf(active.url) else "",
                 siteBlocked = if (active != null && !active.isHome) browser.siteAdsBlocked(browser.hostOf(active.url)) else false,
                 siteDesktop = if (active != null && !active.isHome) browser.siteDesktopOn(browser.hostOf(active.url)) else false,
+                siteDark = if (active != null && !active.isHome) browser.siteForceDarkOn(browser.hostOf(active.url)) else false,
                 isDefaultBrowser = isDefaultBrowser,
                 onSetDefaultBrowser = { sheet = ""; onSetDefaultBrowser() },
                 onToggleAds = { browser.setBlockAds(!browser.blockAdsOn) },
@@ -500,6 +511,9 @@ fun AuroraApp(
                 },
                 onToggleSiteDesktop = {
                     if (active != null && !active.isHome) browser.toggleSiteDesktop(browser.hostOf(active.url))
+                },
+                onToggleSiteDark = {
+                    if (active != null && !active.isHome) browser.toggleSiteDark(browser.hostOf(active.url))
                 },
                 bookFile = browser.isCurrentBookFile(),
                 onOpenBookworm = {
@@ -649,6 +663,7 @@ fun AuroraApp(
                     browser.closeOtherTabs()
                     sheet = ""
                 },
+                onMove = { t, d -> browser.moveTab(t, d) },
                 onClose = { sheet = "" }
             )
         }
@@ -682,6 +697,9 @@ fun AuroraApp(
                 },
                 onSetDefaultBrowser = { onSetDefaultBrowser() },
                 onEngine = { id -> browser.setSearchEngine(id) },
+                customEngines = browser.store.customEngines.toList(),
+                onAddEngine = { n, u -> browser.addCustomEngine(n, u) },
+                onRemoveEngine = { n -> browser.removeCustomEngine(n) },
                 onExport = { scope.launch { tip(browser.exportBackup()) } },
                 onRestore = { tip(browser.restoreBackup()) },
                 onImportRoot = {

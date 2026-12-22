@@ -18,13 +18,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -50,6 +62,9 @@ fun SettingsSheet(
     onTestNotification: () -> Unit = {},
     onSetDefaultBrowser: () -> Unit,
     onEngine: (String) -> Unit,
+    customEngines: List<CustomEngine> = emptyList(),
+    onAddEngine: (String, String) -> Boolean = { _, _ -> false },
+    onRemoveEngine: (String) -> Unit = {},
     onExport: () -> Unit,
     onRestore: () -> Unit,
     onImportRoot: () -> Unit,
@@ -58,6 +73,8 @@ fun SettingsSheet(
     onClearHistory: () -> Unit,
     onClose: () -> Unit
 ) {
+    var engineName by remember { mutableStateOf("") }
+    var engineUrl by remember { mutableStateOf("") }
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Color(0xFF0C1420)).border(1.dp, A.Line, shape)
@@ -248,8 +265,85 @@ fun SettingsSheet(
         ) {
             Text("Clear history ($historyCount pages)", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
+        Spacer(Modifier.height(18.dp))
+        Text("CUSTOM SEARCH ENGINE", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        customEngines.forEach { ce ->
+            val sel = engine == "custom:" + ce.name
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (sel) A.Emerald else A.Card)
+                    .border(1.dp, if (sel) A.Emerald else A.Line, RoundedCornerShape(14.dp))
+                    .clickable { onEngine("custom:" + ce.name) }.padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(ce.name, color = if (sel) A.EmeraldDeep else A.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ce.url, color = if (sel) A.EmeraldDeep else A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    "Remove",
+                    color = if (sel) A.EmeraldDeep else A.Gold,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                        .semantics { contentDescription = "Remove custom engine" }
+                        .clickable { onRemoveEngine(ce.name) }.padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (engineName.isEmpty()) Text("Engine name", color = A.Muted, fontSize = 13.sp, maxLines = 1)
+                BasicTextField(
+                    value = engineName,
+                    onValueChange = { engineName = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = A.Text, fontSize = 13.sp),
+                    cursorBrush = SolidColor(A.Emerald),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Engine name" }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (engineUrl.isEmpty()) Text("Engine URL (%s for the query)", color = A.Muted, fontSize = 13.sp, maxLines = 1)
+                BasicTextField(
+                    value = engineUrl,
+                    onValueChange = { engineUrl = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = A.Text, fontSize = 13.sp),
+                    cursorBrush = SolidColor(A.Emerald),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Engine URL" }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                .border(1.dp, A.Emerald, RoundedCornerShape(16.dp))
+                .clickable {
+                    if (onAddEngine(engineName, engineUrl)) {
+                        engineName = ""
+                        engineUrl = ""
+                    }
+                }.padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Add search engine", color = A.Emerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
         Spacer(Modifier.height(12.dp))
-        FooterLine("Aurora 1.7 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 1.8 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

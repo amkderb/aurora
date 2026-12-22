@@ -256,6 +256,10 @@
       respond(id, detect());
     } else if (op === "reader") {
       respond(id, reader());
+    } else if (op === "scrollTop") {
+      var st = 0;
+      try { st = window.scrollY || (document.documentElement ? document.documentElement.scrollTop : 0) || (document.body ? document.body.scrollTop : 0) || 0; } catch (e) {}
+      respond(id, { ok: true, top: st });
     } else if (op === "forceDark") {
       respond(id, forceDark(msg.arg === "on"));
     } else if (op === "adsState") {

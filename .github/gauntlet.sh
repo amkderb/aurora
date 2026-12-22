@@ -245,7 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 1.7" "AURORA 1.7" "$OUT/01-home.xml"
+check "home version 1.8" "AURORA 1.8" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
 tap_text "Address bar" contains || tap_xy $((W * 35 / 100)) 150
@@ -313,6 +313,30 @@ adb shell input keyevent 4 || true
 sleep 2
 dump_ui 03e-settings-back
 check "settings back after role dialog" "Aurora isn't your default browser" "$OUT/03e-settings-back.xml"
+# Custom search engine section at the bottom of Settings: scroll to it, add one and check it shows up
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 25 / 100)) 300 || true
+sleep 2
+dump_ui 03f-settings-custom
+check "settings custom search section" "CUSTOM SEARCH ENGINE" "$OUT/03f-settings-custom.xml"
+check "settings engine name field" "Engine name" "$OUT/03f-settings-custom.xml"
+check "settings engine url field" "Engine URL" "$OUT/03f-settings-custom.xml"
+check "settings add search engine button" "Add search engine" "$OUT/03f-settings-custom.xml"
+tap_text "Engine name" contains || true
+sleep 1
+adb shell input text "Test" || true
+kb_off
+sleep 1
+tap_text "Engine URL" contains || true
+sleep 1
+adb shell input text "example.com/search?q=test" || true
+kb_off
+sleep 1
+tap_text "Add search engine" exact || true
+sleep 2
+shot 03f-custom-added 1
+dump_ui 03f-custom-added
+check "custom search engine added" "Test" "$OUT/03f-custom-added.xml"
+check "custom engine remove button" "Remove custom engine" "$OUT/03f-custom-added.xml"
 tap_text "Import from Chrome" exact || true
 sleep 3
 shot 03c-import-root 1
@@ -353,6 +377,13 @@ sleep 10
 kb_off
 dump_ui 05c-reloaded
 check "reload keeps the page" "Aurora Video Test" "$OUT/05c-reloaded.xml"
+
+# Pull to refresh: swipe down from near the top of the page
+adb shell input swipe $((W / 2)) 520 $((W / 2)) 1500 400 || true
+sleep 10
+kb_off
+dump_ui 05c2-pull-refresh
+check "pull to refresh keeps the page" "Aurora Video Test" "$OUT/05c2-pull-refresh.xml"
 
 # 4c) Read later + Reading list
 tap_nav 5
@@ -400,7 +431,17 @@ tap_text "Desktop on amkderb.github.io" contains || true
 sleep 8
 dump_ui 06a-more-desktop-off
 check "site desktop off again" "Mobile layout here" "$OUT/06a-more-desktop-off.xml"
-if grep -q "Block ads + trackers" "$OUT/06a-more-desktop-off.xml"; then
+check "site dark row" "Dark on amkderb.github.io" "$OUT/06a-more-desktop-off.xml"
+check "site dark row off" "Normal colours here" "$OUT/06a-more-desktop-off.xml"
+tap_text "Dark on amkderb.github.io" exact || true
+sleep 4
+dump_ui 06a-more-dark-on
+check "site dark on" "Dark pages on this site" "$OUT/06a-more-dark-on.xml"
+tap_text "Dark on amkderb.github.io" exact || true
+sleep 4
+dump_ui 06a-more-dark-off
+check "site dark off again" "Normal colours here" "$OUT/06a-more-dark-off.xml"
+if grep -q "Block ads + trackers" "$OUT/06a-more-dark-off.xml"; then
   adb shell input keyevent 4 || true
   sleep 2
 fi
@@ -415,6 +456,7 @@ check "link menu open in private" "Open in private" "$OUT/06b-link-menu.xml"
 check "link menu copy link" "Copy link" "$OUT/06b-link-menu.xml"
 check "link menu share link" "Share link" "$OUT/06b-link-menu.xml"
 check "link menu download link" "Download link" "$OUT/06b-link-menu.xml"
+check "link menu ask pally" "Ask Pally about link" "$OUT/06b-link-menu.xml"
 tap_text "Download link" exact || true
 sleep 6
 tap_nav 4
@@ -529,6 +571,8 @@ check "tab count 2" "2 open" "$OUT/09-tabs-two.xml"
 check "tabs grid layout" "grid" "$OUT/09-tabs-two.xml"
 check "tabs search field" "Search tabs" "$OUT/09-tabs-two.xml"
 check "tabs close others button" "Close other tabs" "$OUT/09-tabs-two.xml"
+check "tabs move left button" "Move tab left" "$OUT/09-tabs-two.xml"
+check "tabs move right button" "Move tab right" "$OUT/09-tabs-two.xml"
 tap_text "Search tabs" contains || true
 sleep 1
 adb shell input text "zzzz" || true
@@ -564,6 +608,7 @@ shot 11-home-again 1
 dump_ui 11-home-again
 check "home button returns home" "AURORA" "$OUT/11-home-again.xml"
 check "home edit shortcuts button" "Edit shortcuts" "$OUT/11-home-again.xml"
+check "home clear recent button" "Clear recent" "$OUT/11-home-again.xml"
 tap_text "Edit shortcuts" exact || true
 sleep 2
 shot 11b-shortcuts 1
@@ -593,8 +638,9 @@ check "session restored page" "Example Domain" "$OUT/13-restored.xml"
 check "session restored url" "example.com" "$OUT/13-restored.xml"
 
 # Logs
-adb logcat -d | tr -d '\r' | grep -i "swipe back" > "$OUT/swipe.txt" || true
+adb logcat -d | tr -d '\r' | grep -iE "swipe back|pull to refresh" > "$OUT/swipe.txt" || true
 check "swipe back handled by app" "swipe back" "$OUT/swipe.txt"
+check "pull to refresh handled by app" "pull to refresh" "$OUT/swipe.txt"
 adb logcat -d | grep -i "AuroraGecko" > "$OUT/aurora.txt" || true
 adb logcat -d | grep -i "FATAL EXCEPTION" > "$OUT/crash.txt" || true
 adb logcat -d > "$OUT/logcat.txt" || true

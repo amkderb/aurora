@@ -1,5 +1,6 @@
 package com.ace.aurora
 
+import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 
 @Composable
 fun BaseSheet(title: String, subtitle: String, onClose: () -> Unit, content: @Composable () -> Unit) {
@@ -87,6 +91,7 @@ fun TabsSheet(
     onNewPrivate: () -> Unit,
     onCloseAll: () -> Unit,
     onCloseOthers: () -> Unit = {},
+    onMove: (TabState, Int) -> Unit = { _, _ -> },
     onClose: () -> Unit
 ) {
     var q by remember { mutableStateOf("") }
@@ -105,7 +110,13 @@ fun TabsSheet(
             shownTabs.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { tab ->
-                        TabCard(tab, tab.id == activeId, Modifier.weight(1f), onPick, onCloseTab)
+                        val iAll = tabs.indexOf(tab)
+                        TabCard(
+                            tab, tab.id == activeId, Modifier.weight(1f), onPick, onCloseTab,
+                            canLeft = iAll > 0,
+                            canRight = iAll >= 0 && iAll < tabs.size - 1,
+                            onMove = onMove
+                        )
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
@@ -165,7 +176,10 @@ fun TabCard(
     selected: Boolean,
     modifier: Modifier = Modifier,
     onPick: (TabState) -> Unit,
-    onCloseTab: (TabState) -> Unit
+    onCloseTab: (TabState) -> Unit,
+    canLeft: Boolean = false,
+    canRight: Boolean = false,
+    onMove: (TabState, Int) -> Unit = { _, _ -> }
 ) {
     Column(
         modifier.height(92.dp).clip(RoundedCornerShape(16.dp))
@@ -186,6 +200,26 @@ fun TabCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            if (canLeft) {
+                Box(
+                    Modifier.size(22.dp).clip(CircleShape)
+                        .semantics { contentDescription = "Move tab left" }
+                        .clickable { onMove(tab, -1) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("\u25C0", color = A.Gold, fontSize = 9.sp)
+                }
+            }
+            if (canRight) {
+                Box(
+                    Modifier.size(22.dp).clip(CircleShape)
+                        .semantics { contentDescription = "Move tab right" }
+                        .clickable { onMove(tab, 1) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("\u25B6", color = A.Gold, fontSize = 9.sp)
+                }
+            }
             Box(
                 Modifier.size(24.dp).clip(CircleShape).clickable { onCloseTab(tab) },
                 contentAlignment = Alignment.Center
@@ -214,6 +248,7 @@ fun LinkSheet(
     onDownload: () -> Unit = {},
     onBookworm: () -> Unit = {},
     onSonar: () -> Unit = {},
+    onAskPally: () -> Unit = {},
     onClose: () -> Unit
 ) {
     val title = when (target.kind) {
@@ -274,6 +309,15 @@ fun LinkSheet(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp
             )
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF0F3323))
+                .border(1.dp, A.Emerald, RoundedCornerShape(16.dp))
+                .clickable { onAskPally() }.padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Ask Pally about link", color = A.Emerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         if (showBookworm || showSonar) {
             Spacer(Modifier.height(8.dp))
@@ -826,6 +870,45 @@ fun ShortcutsSheet(
 
 @Composable
 fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var speaking by remember { mutableStateOf(false) }
+    var ttsReady by remember { mutableStateOf(false) }
+    val tts = remember {
+        try {
+            TextToSpeech(ctx.applicationContext) { status ->
+                ttsReady = status == TextToSpeech.SUCCESS
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                tts?.stop()
+                tts?.shutdown()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+    fun toggleSpeak() {
+        val engine = tts ?: return
+        if (speaking) {
+            try {
+                engine.stop()
+            } catch (_: Throwable) {
+            }
+            speaking = false
+            return
+        }
+        try {
+            engine.language = Locale.US
+            val body = (article.title + ". " + article.text).take(4000)
+            engine.speak(body, TextToSpeech.QUEUE_FLUSH, null, "aurora-reader")
+            speaking = true
+        } catch (_: Throwable) {
+        }
+    }
     var textSize by remember { mutableStateOf(17f) }
     var theme by remember { mutableStateOf(0) }
     var serif by remember { mutableStateOf(true) }
@@ -868,6 +951,15 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
                     Text(article.site, color = sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(chip).border(1.dp, line, RoundedCornerShape(12.dp))
+                    .semantics { contentDescription = if (speaking) "Stop reading aloud" else "Read aloud" }
+                    .clickable { toggleSpeak() }.padding(horizontal = 8.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (speaking) "Stop" else "Listen", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(6.dp))
             Box(
                 Modifier.clip(RoundedCornerShape(12.dp)).background(chip).border(1.dp, line, RoundedCornerShape(12.dp))
                     .semantics { contentDescription = "Reader theme" }

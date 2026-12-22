@@ -266,6 +266,8 @@ class AuroraBrowser(private val app: Context) {
     private var downX = 0f
     private var downY = 0f
     private var trackingSwipe = false
+    private var scrollAtTop = false
+    private var pullFired = false
 
     val activeTab: TabState?
         get() = tabs.firstOrNull { it.id == activeId }
@@ -544,7 +546,8 @@ class AuroraBrowser(private val app: Context) {
                     val raw = bridge.call("ping", timeoutMs = 2500)
                     applyPing(tab, raw)
                     persistSession()
-                    if (forceDarkOn) bridge.call("forceDark", "on", timeoutMs = 2000)
+                    val darkHere = siteForceDarkOn(hostOf(tab.url))
+                    bridge.call("forceDark", if (darkHere) "on" else "off", timeoutMs = 2000)
                     val siteHost = hostOf(tab.url)
                     val siteBlock = blockAdsOn && !store.isSiteAllowed(siteHost)
                     bridge.call("adsState", if (blockAdsOn) "on" else "off", timeoutMs = 1500)
@@ -626,7 +629,7 @@ class AuroraBrowser(private val app: Context) {
         val t = input.trim()
         if (t.isEmpty()) return
         val tab = activeTab ?: return
-        val url = normalizeInput(t, store.searchEngine) ?: return
+        val url = normalizeInputCustom(t) { q -> store.searchUrl(q) } ?: return
         scope.launch { loadInto(tab, url) }
     }
 
@@ -824,24 +827,41 @@ class AuroraBrowser(private val app: Context) {
         tip(if (on) "Desktop layout on $host" else "Mobile layout on $host")
     }
 
-    // ---- swipe from the edge: back / forward ----
+    // ---- swipe from the edge: back / forward; pull down at the top: refresh ----
     fun handleTouch(ev: MotionEvent): Boolean {
         try {
             val dm = app.resources.displayMetrics
             val edge = 28f * dm.density
             val dist = 76f * dm.density
+            val pullDist = 84f * dm.density
             val slop = 64f * dm.density
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = ev.x
                     downY = ev.y
+                    pullFired = false
+                    scrollAtTop = false
                     val w = geckoView?.width?.takeIf { it > 0 } ?: dm.widthPixels
                     trackingSwipe = downX <= edge || downX >= w - edge
+                    val tab = activeTab
+                    if (!trackingSwipe && tab != null && !tab.isHome && tab.session != null) {
+                        val b = tab.bridge
+                        if (b != null) {
+                            scope.launch {
+                                try {
+                                    val raw = b.call("scrollTop", timeoutMs = 700)
+                                    val o = JSONObject(raw)
+                                    if (o.optBoolean("ok", false)) scrollAtTop = o.optDouble("top", 999.0) <= 8.0
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        }
+                    }
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.x - downX
+                    val dy = ev.y - downY
                     if (trackingSwipe) {
-                        val dx = ev.x - downX
-                        val dy = ev.y - downY
                         if (abs(dy) < slop && abs(dx) > dist) {
                             trackingSwipe = false
                             val tab = activeTab
@@ -855,9 +875,20 @@ class AuroraBrowser(private val app: Context) {
                                 }
                             }
                         }
+                    } else if (!pullFired && scrollAtTop && dy > pullDist && dy > abs(dx) * 1.4f) {
+                        val h = geckoView?.height?.takeIf { it > 0 } ?: dm.heightPixels
+                        val tab = activeTab
+                        if (downY < h * 0.5f && tab != null && !tab.isHome && !tab.loading) {
+                            pullFired = true
+                            Log.i(TAG, "gecko: pull to refresh ${tab.url}")
+                            reload()
+                        }
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> trackingSwipe = false
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    trackingSwipe = false
+                    pullFired = false
+                }
             }
         } catch (_: Throwable) {
         }
@@ -881,11 +912,36 @@ class AuroraBrowser(private val app: Context) {
     fun toggleForceDark() {
         forceDarkOn = !forceDarkOn
         store.setForceDark(forceDarkOn)
+        applyForceDarkToActive()
+    }
+
+    fun siteForceDarkOn(host: String): Boolean = store.siteForceDark(host, forceDarkOn)
+
+    fun toggleSiteDark(host: String) {
+        if (host.isBlank()) return
+        val next = !siteForceDarkOn(host)
+        store.setSiteForceDark(host, next)
+        applyForceDarkToActive()
+        tip(if (next) "Dark pages on $host" else "Normal colours on $host")
+    }
+
+    private fun applyForceDarkToActive() {
         val tab = activeTab ?: return
         if (tab.isHome || tab.session == null) return
+        val on = siteForceDarkOn(hostOf(tab.url))
         scope.launch {
-            tab.bridge?.call("forceDark", if (forceDarkOn) "on" else "off", 3000)
+            tab.bridge?.call("forceDark", if (on) "on" else "off", 3000)
         }
+    }
+
+    fun moveTab(tab: TabState, dir: Int) {
+        val idx = tabs.indexOf(tab)
+        if (idx < 0) return
+        val to = idx + dir
+        if (to < 0 || to >= tabs.size) return
+        tabs.removeAt(idx)
+        tabs.add(to, tab)
+        persistSession()
     }
 
     fun setBlockAds(on: Boolean) {
@@ -980,7 +1036,18 @@ class AuroraBrowser(private val app: Context) {
 
     fun setSearchEngine(id: String) {
         store.setSearchEngine(id)
-        tip("Search engine: " + SEARCH_ENGINES.firstOrNull { it.first == id }?.second.orEmpty())
+        tip("Search engine: " + store.engineLabel(id))
+    }
+
+    fun addCustomEngine(name: String, url: String): Boolean {
+        val ok = store.addCustomEngine(name, url)
+        tip(if (ok) "Search engine added" else "Add a name and a link with %s")
+        return ok
+    }
+
+    fun removeCustomEngine(name: String) {
+        store.removeCustomEngine(name)
+        tip("Search engine removed")
     }
 
     fun hasBackup(): Boolean = store.readInternalBackup() != null
@@ -1490,6 +1557,18 @@ class AuroraBrowser(private val app: Context) {
         val url = if (tab != null && !tab.isHome) tab.url else ""
         val title = if (tab != null && !tab.isHome) tab.title else ""
         val msg = if (url.isBlank()) "Hey Pally" else "Pally, look at this page: $title - $url"
+        openPallyMessage(msg)
+    }
+
+    fun askPallyLink(url: String) {
+        if (url.isBlank()) {
+            tip("No link to send")
+            return
+        }
+        openPallyMessage("Pally, look at this link: $url")
+    }
+
+    private fun openPallyMessage(msg: String) {
         try {
             val enc = URLEncoder.encode(msg, "UTF-8")
             app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PALLY_WA + enc)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -1568,6 +1647,21 @@ fun searchUrlFor(engine: String, query: String): String {
         "startpage" -> "https://www.startpage.com/sp/search?query=$enc"
         else -> "https://duckduckgo.com/?q=$enc"
     }
+}
+
+fun customSearchUrl(template: String, query: String): String {
+    val enc = URLEncoder.encode(query, "UTF-8")
+    return if (template.contains("%s")) template.replace("%s", enc) else template + enc
+}
+
+fun normalizeInputCustom(raw: String, search: (String) -> String): String? {
+    val t = raw.trim()
+    if (t.isEmpty()) return null
+    if (t.startsWith("http://") || t.startsWith("https://")) return t
+    if (t.startsWith("about:")) return t
+    val first = t.substringBefore('/')
+    if (!t.contains(" ") && (first.contains(".") || first.startsWith("localhost"))) return "https://$t"
+    return search(t)
 }
 
 fun normalizeInput(raw: String, engine: String = "duckduckgo"): String? {

@@ -40,11 +40,13 @@ fun MoreSheet(
     siteHost: String,
     siteBlocked: Boolean,
     siteDesktop: Boolean = false,
+    siteDark: Boolean = false,
     isDefaultBrowser: Boolean,
     onSetDefaultBrowser: () -> Unit,
     onToggleAds: () -> Unit,
     onToggleSiteAds: () -> Unit,
     onToggleSiteDesktop: () -> Unit = {},
+    onToggleSiteDark: () -> Unit = {},
     bookFile: Boolean = false,
     onOpenBookworm: () -> Unit = {},
     onOpenSettings: () -> Unit,
@@ -167,6 +169,23 @@ fun MoreSheet(
                         Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (siteDesktop) A.EmeraldDeep else A.Muted))
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().clickable { onToggleSiteDark() }, verticalAlignment = Alignment.CenterVertically) {
+                    MoonIcon(A.Gold, A.Card, Modifier.size(16.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Dark on $siteHost", color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (siteDark) "Dark pages on this site" else "Normal colours here", color = A.Muted, fontSize = 11.sp)
+                    }
+                    Text(if (siteDark) "ON" else "OFF", color = if (siteDark) A.Emerald else A.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        Modifier.width(44.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (siteDark) A.Emerald else Color(0xFF283446)),
+                        contentAlignment = if (siteDark) Alignment.CenterEnd else Alignment.CenterStart
+                    ) {
+                        Box(Modifier.padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (siteDark) A.EmeraldDeep else A.Muted))
+                    }
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -221,7 +240,7 @@ fun MoreSheet(
             }
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 1.7 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 1.8 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }
