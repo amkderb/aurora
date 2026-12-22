@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 1.5 (versionCode 7)
+- Package: `com.ace.aurora`, version 1.6 (versionCode 8)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,16 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 1.6
+
+- Tabs sheet search: type to filter open tabs by title or link, with "No matching tabs" when nothing matches
+- History rows have a remove button (x) that deletes that one page from history
+- Link menu can download the link or image straight into Downloads/Aurora, with the same progress entry and download notification
+- Downloads sheet: each saved file has Share file and Delete file buttons (delete removes the file and its list entry)
+- Home More sheet: Copy link, Read later and Reading list tiles; Read later saves the current page to your reading list, Reading list opens it with open and remove actions
+- When the page you are on is a PDF or EPUB, More shows "Open this book in Bookworm" to send it straight to Bookworm
+- Backup now also carries the reading list
 
 ## What is new in 1.5
 

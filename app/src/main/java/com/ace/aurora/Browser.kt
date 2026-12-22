@@ -38,7 +38,10 @@ import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
+import java.io.File
 import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.UUID
@@ -1036,8 +1039,38 @@ class AuroraBrowser(private val app: Context) {
     }
 
     fun removeBookmark(url: String) = store.removeBookmark(url)
+    fun removeHistoryEntry(url: String) = store.removeHistory(url)
     fun clearHistory() = store.clearHistory()
     fun clearFinishedDownloads() = store.clearFinishedDownloads()
+
+    // ---- reading list ----
+    fun toggleReadingList(): Boolean {
+        val tab = activeTab ?: return false
+        if (tab.isHome || !tab.url.startsWith("http")) {
+            tip("Open a page first")
+            return false
+        }
+        val added = store.toggleReading(tab.url, tab.title.ifBlank { titleForUrl(tab.url) })
+        tip(if (added) "Saved to reading list" else "Removed from reading list")
+        return added
+    }
+
+    fun removeReading(url: String) = store.removeReading(url)
+
+    fun copyCurrentLink(): Boolean {
+        val tab = activeTab ?: return false
+        if (tab.isHome || !tab.url.startsWith("http")) {
+            tip("Open a page first")
+            return false
+        }
+        copyLink(tab.url)
+        return true
+    }
+
+    fun isCurrentBookFile(): Boolean {
+        val tab = activeTab ?: return false
+        return !tab.isHome && isBookFile(tab.url)
+    }
 
     // ---- downloads ----
     private fun startDownload(tab: TabState, response: WebResponse) {
@@ -1116,6 +1149,117 @@ class AuroraBrowser(private val app: Context) {
             return
         }
         if (!Downloads.open(app, e.uriString, e.mime)) tip("Saved at ${e.path}")
+    }
+
+    fun shareDownload(e: DownloadEntry) {
+        if (e.status != "done" || e.uriString.isBlank()) {
+            tip("File isn't saved yet")
+            return
+        }
+        if (!Downloads.share(app, e.uriString, e.mime, e.name)) tip("Couldn't share the file")
+    }
+
+    fun deleteDownloadFile(e: DownloadEntry) {
+        try {
+            if (e.uriString.startsWith("content:")) {
+                app.contentResolver.delete(Uri.parse(e.uriString), null, null)
+            } else if (e.uriString.startsWith("file:")) {
+                val f = File(Uri.parse(e.uriString).path ?: "")
+                if (f.exists()) f.delete()
+            }
+        } catch (_: Throwable) {
+        }
+        store.removeDownload(e)
+        tip("File deleted")
+    }
+
+    /** Downloads a link or image straight into Downloads/Aurora with our own progress entry and notification. */
+    fun downloadLink(rawUrl: String) {
+        val url = rawUrl.trim()
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            tip("Can't download that link")
+            return
+        }
+        scope.launch {
+            var openConn: HttpURLConnection? = null
+            try {
+                var current = url
+                var redirects = 0
+                var finalConn: HttpURLConnection? = null
+                while (true) {
+                    val candidate = (URL(current).openConnection() as HttpURLConnection)
+                    openConn = candidate
+                    candidate.connectTimeout = 15000
+                    candidate.readTimeout = 30000
+                    candidate.instanceFollowRedirects = false
+                    candidate.setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile; rv:137.0) Gecko/137.0 Firefox/137.0")
+                    val code = withContext(Dispatchers.IO) { candidate.responseCode }
+                    if (code in 300..399 && redirects < 5) {
+                        val loc = candidate.getHeaderField("Location")
+                        candidate.disconnect()
+                        openConn = null
+                        if (loc.isNullOrBlank()) break
+                        current = URL(URL(current), loc).toString()
+                        redirects += 1
+                        continue
+                    }
+                    finalConn = candidate
+                    break
+                }
+                val c = finalConn ?: throw IllegalStateException("no connection")
+                val code = c.responseCode
+                if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                val ctype = (c.contentType ?: "").substringBefore(';').trim()
+                val mime = ctype.ifBlank { mimeFromUrl(url) }
+                val disp = c.getHeaderField("Content-Disposition")
+                var name = parseDispositionName(disp) ?: nameFromUrl(url) ?: ("download_" + System.currentTimeMillis())
+                if (name.isBlank()) name = "download_" + System.currentTimeMillis()
+                if (mime == "application/pdf" && !name.lowercase().endsWith(".pdf")) name += ".pdf"
+                name = sanitizeFileName(name)
+                val len = c.contentLengthLong
+                val entry = DownloadEntry(
+                    id = UUID.randomUUID().toString(),
+                    name = name,
+                    url = url,
+                    mime = mime,
+                    uriString = "",
+                    path = "Downloads/Aurora/$name",
+                    time = System.currentTimeMillis(),
+                    totalBytes = if (len > 0) len else -1L,
+                    status = "downloading"
+                )
+                store.addDownload(entry)
+                val nid = entry.id.hashCode()
+                DownloadNotify.progress(app, nid, name, -1)
+                tip("Downloading $name")
+                val input = withContext(Dispatchers.IO) { c.inputStream }
+                var lastNotify = 0L
+                val saved = withContext(Dispatchers.IO) {
+                    Downloads.saveStream(app, name, mime, input) { done, total ->
+                        if (total > 0) entry.total = total
+                        entry.progress = if (entry.total > 0) (done.toFloat() / entry.total).coerceIn(0f, 1f) else 0f
+                        val now = System.currentTimeMillis()
+                        if (now - lastNotify > 600L) {
+                            lastNotify = now
+                            val pct = if (entry.total > 0) (entry.progress * 100).toInt() else -1
+                            DownloadNotify.progress(app, nid, name, pct)
+                        }
+                    }
+                }
+                entry.uriString = saved.uriString
+                entry.path = saved.path
+                if (saved.size > 0) entry.total = saved.size
+                entry.progress = 1f
+                entry.status = "done"
+                store.updateDownload(entry)
+                DownloadNotify.done(app, nid, name, saved.path)
+                tip("Saved to ${saved.path}")
+            } catch (e: Throwable) {
+                tip("Download failed")
+            } finally {
+                try { openConn?.disconnect() } catch (_: Throwable) {}
+            }
+        }
     }
 
     // ---- page tools ----

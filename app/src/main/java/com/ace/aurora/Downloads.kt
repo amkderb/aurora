@@ -140,6 +140,26 @@ object Downloads {
         }
     }
 
+    fun share(ctx: Context, uriString: String, mime: String, title: String): Boolean {
+        return try {
+            val parsed = Uri.parse(uriString)
+            val uri = if (parsed.scheme == "content") parsed else {
+                val path = parsed.path ?: return false
+                FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", File(path))
+            }
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = mime.ifBlank { "*/*" }
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(Intent.createChooser(i, "Share file").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun open(ctx: Context, uriString: String, mime: String): Boolean {
         return try {
             val parsed = Uri.parse(uriString)

@@ -19,7 +19,7 @@ adb logcat -c || true
 # Switching it mid-run restarts the activity and drops page history.
 adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
 adb shell cmd overlay disable com.android.internal.systemui.navbar.gestural || true
-sleep 2
+sleep 6
 
 SIZE=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1)
 W=${SIZE%x*}
@@ -45,13 +45,14 @@ shot() {
 }
 
 dump_ui() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1 || true
-  if [ ! -s "$OUT/$1.xml" ]; then
-    sleep 2
+  rm -f "$OUT/$1.xml"
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  for _i in 1 2 3; do
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1 || true
-  fi
+    if [ -s "$OUT/$1.xml" ]; then return 0; fi
+    sleep 2
+  done
 }
 
 kb_shown() {
@@ -244,6 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
+check "home version 1.6" "AURORA 1.6" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
 tap_text "Address bar" contains || tap_xy $((W * 35 / 100)) 150
@@ -271,6 +273,9 @@ check "more site ads row" "Ads on example.com" "$OUT/03-more.xml"
 check "more import chrome row" "Import from Chrome" "$OUT/03-more.xml"
 check "more default browser row" "Default browser" "$OUT/03-more.xml"
 check "more default browser status" "Aurora isn't your default browser" "$OUT/03-more.xml"
+check "more copy link tile" "Copy link" "$OUT/03-more.xml"
+check "more read later tile" "Read later" "$OUT/03-more.xml"
+check "more reading list tile" "Reading list" "$OUT/03-more.xml"
 tap_text "Settings" exact || true
 sleep 2
 shot 03b-settings 1
@@ -341,6 +346,23 @@ kb_off
 dump_ui 05c-reloaded
 check "reload keeps the page" "Aurora Video Test" "$OUT/05c-reloaded.xml"
 
+# 4c) Read later + Reading list
+tap_nav 5
+sleep 2
+tap_text "Read later" exact || true
+sleep 2
+tap_nav 5
+sleep 2
+tap_text "Reading list" exact || true
+sleep 2
+shot 05d-reading-list 1
+dump_ui 05d-reading-list
+check "reading list sheet" "Reading list" "$OUT/05d-reading-list.xml"
+check "reading list saved page" "Aurora Video Test" "$OUT/05d-reading-list.xml"
+check "reading list remove button" "Remove from reading list" "$OUT/05d-reading-list.xml"
+tap_text "Close sheet" exact || adb shell input keyevent 4 || true
+sleep 1
+
 # 5) Detect videos on the video page
 tap_nav 5
 sleep 2
@@ -359,14 +381,21 @@ tap_nav 5
 sleep 2
 dump_ui 06a-more-desktop
 check "site desktop row" "Desktop on amkderb.github.io" "$OUT/06a-more-desktop.xml"
+check "more copy link tile" "Copy link" "$OUT/06a-more-desktop.xml"
+check "more read later tile" "Read later" "$OUT/06a-more-desktop.xml"
+check "more reading list tile" "Reading list" "$OUT/06a-more-desktop.xml"
 tap_text "Desktop on amkderb.github.io" contains || true
-sleep 5
+sleep 6
 dump_ui 06a-more-desktop-on
 check "site desktop on" "Desktop layout here" "$OUT/06a-more-desktop-on.xml"
 tap_text "Desktop on amkderb.github.io" contains || true
 sleep 8
-adb shell input keyevent 4 || true
-sleep 2
+dump_ui 06a-more-desktop-off
+check "site desktop off again" "Mobile layout here" "$OUT/06a-more-desktop-off.xml"
+if grep -q "Block ads + trackers" "$OUT/06a-more-desktop-off.xml"; then
+  adb shell input keyevent 4 || true
+  sleep 2
+fi
 
 # 5b) Long-press a link opens the link menu
 dump_ui 06b-before-longpress
@@ -377,8 +406,24 @@ check "link menu open in new tab" "Open in new tab" "$OUT/06b-link-menu.xml"
 check "link menu open in private" "Open in private" "$OUT/06b-link-menu.xml"
 check "link menu copy link" "Copy link" "$OUT/06b-link-menu.xml"
 check "link menu share link" "Share link" "$OUT/06b-link-menu.xml"
-adb shell input keyevent 4 || true
+check "link menu download link" "Download link" "$OUT/06b-link-menu.xml"
+tap_text "Download link" exact || true
+sleep 6
+tap_nav 4
 sleep 2
+shot 06b2-download 1
+dump_ui 06b2-download
+check "link download listed" "Clear finished list" "$OUT/06b2-download.xml"
+check "download share button" "Share file" "$OUT/06b2-download.xml"
+check "download delete button" "Delete file" "$OUT/06b2-download.xml"
+tap_text "Close sheet" exact || adb shell input keyevent 4 || true
+sleep 2
+# Make sure the downloads sheet closed; another BACK here would navigate the page away
+dump_ui 06b3-after-download
+if grep -q "Clear finished list" "$OUT/06b3-after-download.xml"; then
+  adb shell input keyevent 4 || true
+  sleep 2
+fi
 
 # 5c) System back navigates history instead of leaving the app, forward returns
 adb shell input keyevent 4 || true
@@ -429,6 +474,7 @@ tap_text "History" exact || true
 sleep 2
 dump_ui 06g-history
 check "history search field" "Search history" "$OUT/06g-history.xml"
+check "history remove button" "Remove from history" "$OUT/06g-history.xml"
 tap_text "Search history" contains || true
 sleep 1
 adb shell input text "zzzz" || true
@@ -457,6 +503,18 @@ sleep 2
 dump_ui 09-tabs-two
 check "tab count 2" "2 open" "$OUT/09-tabs-two.xml"
 check "tabs grid layout" "grid" "$OUT/09-tabs-two.xml"
+check "tabs search field" "Search tabs" "$OUT/09-tabs-two.xml"
+tap_text "Search tabs" contains || true
+sleep 1
+adb shell input text "zzzz" || true
+sleep 1
+dump_ui 09-tabs-search
+check "tabs search filters" "No matching tabs" "$OUT/09-tabs-search.xml"
+kb_off
+tap_text "Close sheet" exact || adb shell input keyevent 4 || true
+sleep 1
+tap_nav 3
+sleep 2
 tap_text "Aurora Video Test" contains || tap_text "test/video.html" contains || true
 sleep 3
 shot 10-back-on-tab 1

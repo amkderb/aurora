@@ -14,6 +14,7 @@ class AuroraStore(private val ctx: Context) {
     val history = mutableStateListOf<HistoryEntry>()
     val bookmarks = mutableStateListOf<Bookmark>()
     val downloads = mutableStateListOf<DownloadEntry>()
+    val readingList = mutableStateListOf<ReadingItem>()
 
     private val prefs = ctx.getSharedPreferences("aurora_prefs", Context.MODE_PRIVATE)
 
@@ -34,6 +35,7 @@ class AuroraStore(private val ctx: Context) {
     init {
         loadHistory()
         loadBookmarks()
+        loadReading()
         loadDownloads()
         loadSites()
         loadDesktopSites()
@@ -215,6 +217,9 @@ class AuroraStore(private val ctx: Context) {
         val h = JSONArray()
         history.forEach { h.put(JSONObject().put("u", it.url).put("t", it.title).put("d", it.time)) }
         root.put("history", h)
+        val rl = JSONArray()
+        readingList.forEach { rl.put(JSONObject().put("u", it.url).put("t", it.title).put("d", it.time)) }
+        root.put("reading", rl)
         root.put("searchEngine", searchEngine)
         root.put("blockAds", blockAds)
         root.put("forceDark", forceDark)
@@ -256,6 +261,17 @@ class AuroraStore(private val ctx: Context) {
                     history.add(HistoryEntry(u, o.optString("t", ""), o.optLong("d", 0L)))
                 }
                 saveHistory()
+            }
+            val rl = root.optJSONArray("reading")
+            if (rl != null) {
+                readingList.clear()
+                for (i in 0 until rl.length()) {
+                    val o = rl.optJSONObject(i) ?: continue
+                    val u = o.optString("u", "")
+                    if (u.isBlank()) continue
+                    readingList.add(ReadingItem(u, o.optString("t", ""), o.optLong("d", 0L)))
+                }
+                saveReading()
             }
             val se = root.optString("searchEngine", "")
             if (se.isNotBlank()) setSearchEngine(se)
@@ -361,6 +377,12 @@ class AuroraStore(private val ctx: Context) {
     }
 
     @Synchronized
+    fun removeHistory(url: String) {
+        history.removeAll { it.url == url }
+        saveHistory()
+    }
+
+    @Synchronized
     fun clearHistory() {
         history.clear()
         saveHistory()
@@ -440,6 +462,55 @@ class AuroraStore(private val ctx: Context) {
         } catch (_: Throwable) {}
     }
 
+    // ---- reading list ----
+    private fun readingFile() = File(ctx.filesDir, "reading.json")
+
+    @Synchronized
+    fun toggleReading(url: String, title: String): Boolean {
+        val idx = readingList.indexOfFirst { it.url == url }
+        if (idx >= 0) {
+            readingList.removeAt(idx)
+            saveReading()
+            return false
+        }
+        readingList.add(0, ReadingItem(url, title.trim().take(140), System.currentTimeMillis()))
+        saveReading()
+        return true
+    }
+
+    @Synchronized
+    fun removeReading(url: String) {
+        readingList.removeAll { it.url == url }
+        saveReading()
+    }
+
+    fun isInReadingList(url: String): Boolean = readingList.any { it.url == url }
+
+    private fun saveReading() {
+        try {
+            val arr = JSONArray()
+            ArrayList(readingList).forEach { arr.put(JSONObject().put("u", it.url).put("t", it.title).put("d", it.time)) }
+            readingFile().writeText(arr.toString())
+        } catch (_: Throwable) {}
+    }
+
+    private fun loadReading() {
+        try {
+            val f = readingFile()
+            if (!f.exists()) return
+            val arr = JSONArray(f.readText())
+            val out = ArrayList<ReadingItem>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val u = o.optString("u", "")
+                if (u.isBlank()) continue
+                out.add(ReadingItem(u, o.optString("t", ""), o.optLong("d", 0L)))
+            }
+            readingList.clear()
+            readingList.addAll(out)
+        } catch (_: Throwable) {}
+    }
+
     // ---- downloads ----
     private fun downloadsFile() = File(ctx.filesDir, "downloads.json")
 
@@ -452,6 +523,12 @@ class AuroraStore(private val ctx: Context) {
 
     @Synchronized
     fun updateDownload(entry: DownloadEntry) {
+        saveDownloads()
+    }
+
+    @Synchronized
+    fun removeDownload(entry: DownloadEntry) {
+        downloads.removeAll { it.id == entry.id }
         saveDownloads()
     }
 

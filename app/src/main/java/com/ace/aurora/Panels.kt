@@ -87,13 +87,26 @@ fun TabsSheet(
     onCloseAll: () -> Unit,
     onClose: () -> Unit
 ) {
+    var q by remember { mutableStateOf("") }
+    val needle = q.trim().lowercase()
+    val shownTabs = if (needle.isEmpty()) tabs else tabs.filter {
+        it.label.lowercase().contains(needle) || it.url.lowercase().contains(needle)
+    }
     BaseSheet("Tabs", "${tabs.size} open \u00b7 grid", onClose) {
-        tabs.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { tab ->
-                    TabCard(tab, tab.id == activeId, Modifier.weight(1f), onPick, onCloseTab)
+        if (tabs.size > 1) {
+            SheetSearchField(q, "Search tabs") { q = it }
+            Spacer(Modifier.height(8.dp))
+        }
+        if (shownTabs.isEmpty()) {
+            Text("No matching tabs", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
+        } else {
+            shownTabs.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { tab ->
+                        TabCard(tab, tab.id == activeId, Modifier.weight(1f), onPick, onCloseTab)
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,6 +200,7 @@ fun LinkSheet(
     onShare: () -> Unit,
     showBookworm: Boolean = false,
     showSonar: Boolean = false,
+    onDownload: () -> Unit = {},
     onBookworm: () -> Unit = {},
     onSonar: () -> Unit = {},
     onClose: () -> Unit
@@ -236,6 +250,20 @@ fun LinkSheet(
                 Text("Share link", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(16.dp))
+                .clickable { onDownload() }.padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                if (target.kind == "image") "Download image" else "Download link",
+                color = A.Text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp
+            )
+        }
         if (showBookworm || showSonar) {
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -264,7 +292,14 @@ fun LinkSheet(
 }
 
 @Composable
-fun DownloadsSheet(items: List<DownloadEntry>, onOpen: (DownloadEntry) -> Unit, onClear: () -> Unit, onClose: () -> Unit) {
+fun DownloadsSheet(
+    items: List<DownloadEntry>,
+    onOpen: (DownloadEntry) -> Unit,
+    onShare: (DownloadEntry) -> Unit = {},
+    onDelete: (DownloadEntry) -> Unit = {},
+    onClear: () -> Unit,
+    onClose: () -> Unit
+) {
     BaseSheet("Downloads", "${items.size} saved in Downloads/Aurora", onClose) {
         if (items.isEmpty()) {
             Text(
@@ -296,6 +331,26 @@ fun DownloadsSheet(items: List<DownloadEntry>, onOpen: (DownloadEntry) -> Unit, 
                                     .clip(RoundedCornerShape(2.dp)).background(A.Emerald)
                             )
                         }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Share file",
+                            color = A.Gold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onShare(e) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "Delete file",
+                            color = A.Muted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onDelete(e) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
                     }
                 }
             }
@@ -380,7 +435,13 @@ fun BookmarksSheet(items: List<Bookmark>, onOpen: (Bookmark) -> Unit, onRemove: 
 }
 
 @Composable
-fun HistorySheet(items: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onClear: () -> Unit, onClose: () -> Unit) {
+fun HistorySheet(
+    items: List<HistoryEntry>,
+    onOpen: (HistoryEntry) -> Unit,
+    onRemove: (HistoryEntry) -> Unit = {},
+    onClear: () -> Unit,
+    onClose: () -> Unit
+) {
     var q by remember { mutableStateOf("") }
     val needle = q.trim().lowercase()
     val shown = if (needle.isEmpty()) items else items.filter {
@@ -407,7 +468,17 @@ fun HistorySheet(items: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onCl
                             Text(h.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text(fmtTime(h.time), color = A.Muted, fontSize = 10.sp)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(fmtTime(h.time), color = A.Muted, fontSize = 10.sp)
+                            Box(
+                                Modifier.size(26.dp).clip(CircleShape)
+                                    .semantics { contentDescription = "Remove from history" }
+                                    .clickable { onRemove(h) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("\u2715", color = A.Muted, fontSize = 11.sp)
+                            }
+                        }
                     }
                 }
             }
@@ -418,6 +489,43 @@ fun HistorySheet(items: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onCl
                 contentAlignment = Alignment.Center
             ) {
                 Text("Clear history", color = A.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun ReadingListSheet(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onRemove: (ReadingItem) -> Unit, onClose: () -> Unit) {
+    BaseSheet("Reading list", if (items.isEmpty()) "" else "${items.size} saved to read later", onClose) {
+        if (items.isEmpty()) {
+            Text(
+                "Nothing saved yet. Open a page, tap More and tap Read later.",
+                color = A.Muted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(vertical = 14.dp)
+            )
+        } else {
+            items.take(60).forEach { item ->
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
+                        .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                        .clickable { onOpen(item) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title.ifBlank { item.url }, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(item.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape)
+                            .semantics { contentDescription = "Remove from reading list" }
+                            .clickable { onRemove(item) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("\u2715", color = A.Muted, fontSize = 12.sp)
+                    }
+                }
             }
         }
     }

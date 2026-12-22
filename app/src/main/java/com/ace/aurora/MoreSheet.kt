@@ -45,6 +45,8 @@ fun MoreSheet(
     onToggleAds: () -> Unit,
     onToggleSiteAds: () -> Unit,
     onToggleSiteDesktop: () -> Unit = {},
+    bookFile: Boolean = false,
+    onOpenBookworm: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onAction: (String) -> Unit,
     onClose: () -> Unit
@@ -102,6 +104,12 @@ fun MoreSheet(
             MoreTile("Detect videos", Modifier.weight(1f), onClick = { onAction("detect") }) { DetectIcon(A.Gold, Modifier.size(20.dp)) }
             MoreTile("Reload page", Modifier.weight(1f), onClick = { onAction("reload") }) { PlayIcon(A.Text, Modifier.size(20.dp)) }
             MoreTile(if (bookmarked) "Bookmarked" else "Bookmark", Modifier.weight(1f), onClick = { onAction("bookmark") }) { BookmarkIcon(if (bookmarked) A.Emerald else A.Text, Modifier.size(20.dp)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MoreTile("Copy link", Modifier.weight(1f), onClick = { onAction("copylink") }) { ShareIcon(A.Text, Modifier.size(20.dp)) }
+            MoreTile("Read later", Modifier.weight(1f), onClick = { onAction("readlater") }) { BookmarkIcon(A.Gold, Modifier.size(20.dp)) }
+            MoreTile("Reading list", Modifier.weight(1f), onClick = { onAction("readinglist") }) { ReaderIcon(A.Text, Modifier.size(20.dp)) }
         }
         Spacer(Modifier.height(10.dp))
         Column(
@@ -195,8 +203,25 @@ fun MoreSheet(
             }
             Text("\u203A", color = A.Muted, fontSize = 18.sp)
         }
+        if (bookFile) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(14.dp))
+                    .clickable { onOpenBookworm() }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BookmarkIcon(A.Emerald, Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Open this book in Bookworm", color = A.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Send the PDF or EPUB link straight to Bookworm", color = A.Muted, fontSize = 11.sp)
+                }
+                Text("\u203A", color = A.Muted, fontSize = 18.sp)
+            }
+        }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 1.5 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 1.6 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

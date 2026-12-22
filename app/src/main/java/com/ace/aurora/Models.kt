@@ -31,6 +31,7 @@ class TabState(val id: String, val isPrivate: Boolean) {
 
 data class HistoryEntry(val url: String, val title: String, val time: Long)
 data class Bookmark(val url: String, val title: String, val time: Long)
+data class ReadingItem(val url: String, val title: String, val time: Long)
 
 class DownloadEntry(
     val id: String,

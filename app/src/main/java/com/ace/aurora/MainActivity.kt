@@ -464,6 +464,10 @@ fun AuroraApp(
                         browser.linkMenu = null
                         browser.openInBookworm(target.url)
                     },
+                    onDownload = {
+                        browser.linkMenu = null
+                        browser.downloadLink(target.url)
+                    },
                     onSonar = {
                         browser.linkMenu = null
                         browser.sendToSonar(target.url)
@@ -496,6 +500,12 @@ fun AuroraApp(
                 },
                 onToggleSiteDesktop = {
                     if (active != null && !active.isHome) browser.toggleSiteDesktop(browser.hostOf(active.url))
+                },
+                bookFile = browser.isCurrentBookFile(),
+                onOpenBookworm = {
+                    val u = active?.url ?: ""
+                    sheet = ""
+                    if (u.isNotBlank()) browser.openInBookworm(u)
                 },
                 onOpenSettings = { sheet = "settings" },
                 onClose = { sheet = "" },
@@ -565,6 +575,15 @@ fun AuroraApp(
                             sheet = ""
                             browser.toggleBookmark()
                         }
+                        "copylink" -> {
+                            sheet = ""
+                            browser.copyCurrentLink()
+                        }
+                        "readlater" -> {
+                            sheet = ""
+                            browser.toggleReadingList()
+                        }
+                        "readinglist" -> sheet = "readinglist"
                         else -> sheet = ""
                     }
                 }
@@ -695,6 +714,8 @@ fun AuroraApp(
             DownloadsSheet(
                 items = browser.store.downloads,
                 onOpen = { browser.openDownload(it) },
+                onShare = { browser.shareDownload(it) },
+                onDelete = { browser.deleteDownloadFile(it) },
                 onClear = { browser.clearFinishedDownloads() },
                 onClose = { sheet = "" }
             )
@@ -761,7 +782,25 @@ fun AuroraApp(
                     sheet = ""
                     browser.openUrlInActiveTab(h.url)
                 },
+                onRemove = { h -> browser.removeHistoryEntry(h.url) },
                 onClear = { browser.clearHistory() },
+                onClose = { sheet = "" }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = sheet == "readinglist",
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            ReadingListSheet(
+                items = browser.store.readingList,
+                onOpen = { item ->
+                    sheet = ""
+                    browser.openUrlInActiveTab(item.url)
+                },
+                onRemove = { item -> browser.removeReading(item.url) },
                 onClose = { sheet = "" }
             )
         }
