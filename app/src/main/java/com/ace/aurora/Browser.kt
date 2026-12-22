@@ -544,31 +544,30 @@ class AuroraBrowser(private val app: Context) {
         session.setPermissionDelegate(object : GeckoSession.PermissionDelegate {
             override fun onContentPermissionRequest(
                 session: GeckoSession,
-                uri: String?,
-                type: Int,
-                callback: GeckoSession.PermissionDelegate.Callback
-            ) {
-                val host = hostOf(uri ?: "")
-                val perm = when (type) {
+                perm: GeckoSession.PermissionDelegate.ContentPermission
+            ): GeckoResult<Int> {
+                val host = hostOf(perm.uri)
+                val p = when (perm.permission) {
                     GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> "location"
                     GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> "notifications"
                     GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE,
                     GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> "autoplay"
                     else -> "other"
                 }
-                val allow = if (perm == "autoplay" || perm == "other") true else store.sitePermissionAllowed(host, perm)
-                Log.i(TAG, "permission $perm host=$host allowed=$allow")
-                try { if (allow) callback.grant() else callback.reject() } catch (_: Throwable) {}
+                val allow = if (p == "autoplay" || p == "other") true else store.sitePermissionAllowed(host, p)
+                Log.i(TAG, "permission $p host=$host allowed=$allow")
+                val value = if (allow) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                return GeckoResult.fromValue(value)
             }
 
             override fun onMediaPermissionRequest(
                 session: GeckoSession,
-                uri: String?,
+                uri: String,
                 video: Array<GeckoSession.PermissionDelegate.MediaSource>?,
                 audio: Array<GeckoSession.PermissionDelegate.MediaSource>?,
                 callback: GeckoSession.PermissionDelegate.MediaCallback
             ) {
-                val host = hostOf(uri ?: "")
+                val host = hostOf(uri)
                 val vAllow = video != null && video.isNotEmpty() && store.sitePermissionAllowed(host, "camera")
                 val aAllow = audio != null && audio.isNotEmpty() && store.sitePermissionAllowed(host, "microphone")
                 Log.i(TAG, "permission media host=$host camera=$vAllow microphone=$aAllow")
@@ -1193,7 +1192,7 @@ class AuroraBrowser(private val app: Context) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val icon = androidx.core.graphics.drawable.IconCompat.createWithResource(app, app.applicationInfo.icon)
             val sc = androidx.core.content.pm.ShortcutInfoCompat.Builder(app, "aurora-site-" + url.hashCode())
-                .setShortName(title)
+                .setShortLabel(title)
                 .setIcon(icon)
                 .setIntent(intent)
                 .build()
