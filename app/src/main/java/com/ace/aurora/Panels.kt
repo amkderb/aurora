@@ -95,6 +95,7 @@ fun TabsSheet(
     onNewPrivate: () -> Unit,
     onCloseAll: () -> Unit,
     onCloseOthers: () -> Unit = {},
+    onClosePrivate: () -> Unit = {},
     onMove: (TabState, Int) -> Unit = { _, _ -> },
     onDuplicate: () -> Unit = {},
     onClose: () -> Unit
@@ -180,6 +181,16 @@ fun TabsSheet(
                 ) {
                     Text("Close all tabs", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
+            }
+        }
+        if (tabs.any { it.isPrivate }) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onClosePrivate() }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Close private tabs", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
     }
@@ -817,6 +828,7 @@ fun ShortcutsSheet(
     onUpdate: (Int, String, String) -> Boolean,
     onRemove: (Int) -> Unit,
     onMove: (Int, Int) -> Unit = { _, _ -> },
+    onReset: () -> Unit = {},
     onPinCurrent: () -> Boolean,
     onClose: () -> Unit
 ) {
@@ -824,6 +836,14 @@ fun ShortcutsSheet(
     var label by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     BaseSheet("Home shortcuts", "Pin, edit or remove the circles on the home screen", onClose) {
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onReset() }.padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Reset shortcuts", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(10.dp))
         if (currentUrl.isNotBlank()) {
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Emerald)

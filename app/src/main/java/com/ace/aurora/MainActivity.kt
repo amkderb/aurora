@@ -423,6 +423,10 @@ fun AuroraApp(
                             dropAddressKeyboard()
                             sheet = "history"
                         },
+                        onSeeTopSites = {
+                            dropAddressKeyboard()
+                            sheet = "history"
+                        },
                         bookmarks = browser.store.bookmarks,
                         onBookmark = { bm ->
                             dropAddressKeyboard()
@@ -727,6 +731,10 @@ fun AuroraApp(
                     browser.closeOtherTabs()
                     sheet = ""
                 },
+                onClosePrivate = {
+                    browser.closePrivateTabs()
+                    sheet = ""
+                },
                 onMove = { t, d -> browser.moveTab(t, d) },
                 onDuplicate = {
                     sheet = ""
@@ -778,6 +786,7 @@ fun AuroraApp(
                 onRemoveEngine = { n -> browser.removeCustomEngine(n) },
                 onExport = { scope.launch { tip(browser.exportBackup()) } },
                 onExportBookmarks = { scope.launch { tip(browser.exportBookmarksHtml()) } },
+                onExportHistory = { scope.launch { tip(browser.exportHistoryHtml()) } },
                 onRestore = { tip(browser.restoreBackup()) },
                 onImportRoot = {
                     if (!importBusy) {
@@ -864,6 +873,10 @@ fun AuroraApp(
                     tip("Shortcut removed")
                 },
                 onMove = { i, d -> browser.moveShortcut(i, d) },
+                onReset = {
+                    browser.resetShortcuts()
+                    tip("Shortcuts reset")
+                },
                 onPinCurrent = {
                     val ok = browser.pinCurrentToHome()
                     if (!ok) tip("Open a page first")

@@ -247,7 +247,7 @@ fun MoreSheet(
             }
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 2.2 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 2.3 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

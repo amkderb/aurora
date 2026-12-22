@@ -737,6 +737,13 @@ class AuroraBrowser(private val app: Context) {
         persistSession()
     }
 
+    fun closePrivateTabs() {
+        val priv = ArrayList(tabs).filter { it.isPrivate }
+        if (priv.isEmpty()) return
+        priv.forEach { t -> closeTab(t) }
+        tip("Private tabs closed")
+    }
+
     fun reopenClosedTab() {
         val c = closedTabs.firstOrNull() ?: return
         closedTabs.removeAt(0)
@@ -976,6 +983,7 @@ class AuroraBrowser(private val app: Context) {
     fun updateShortcut(index: Int, label: String, url: String): Boolean = store.updateShortcut(index, label, url)
     fun removeShortcut(index: Int) = store.removeShortcut(index)
     fun moveShortcut(index: Int, dir: Int) = store.moveShortcut(index, dir)
+    fun resetShortcuts() = store.resetShortcuts()
     fun pinCurrentToHome(): Boolean {
         val tab = activeTab ?: return false
         if (tab.isHome || !tab.url.startsWith("http")) return false
@@ -1135,6 +1143,35 @@ class AuroraBrowser(private val app: Context) {
             e.progress = 1f
             store.addDownload(e)
             "Exported ${list.size} bookmarks to ${saved.path}"
+        } catch (e: Throwable) {
+            "Export failed: ${e.message}"
+        }
+    }
+
+    suspend fun exportHistoryHtml(): String {
+        val list = ArrayList(store.history)
+        val sb = StringBuilder()
+        sb.append("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n")
+        sb.append("<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n")
+        sb.append("<TITLE>History</TITLE>\n<H1>History</H1>\n<DL><p>\n")
+        for (h in list) {
+            val t = h.title.ifBlank { h.url }.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+            val u = h.url.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+            sb.append("    <DT><A HREF=\"$u\" ADD_DATE=\"${h.time / 1000}\">$t</A>\n")
+        }
+        sb.append("</DL><p>\n")
+        return try {
+            val bytes = sb.toString().toByteArray(Charsets.UTF_8)
+            val saved = withContext(Dispatchers.IO) {
+                Downloads.saveStream(app, "history.html", "text/html", ByteArrayInputStream(bytes)) { _, _ -> }
+            }
+            val e = DownloadEntry(
+                UUID.randomUUID().toString(), "history.html", "aurora://history", "text/html",
+                saved.uriString, saved.path, System.currentTimeMillis(), saved.size, "done"
+            )
+            e.progress = 1f
+            store.addDownload(e)
+            "Exported ${list.size} history pages to ${saved.path}"
         } catch (e: Throwable) {
             "Export failed: ${e.message}"
         }

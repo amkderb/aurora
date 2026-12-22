@@ -245,7 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 2.2" "AURORA 2.2" "$OUT/01-home.xml"
+check "home version 2.3" "AURORA 2.3" "$OUT/01-home.xml"
 check "home private button" "Private" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
@@ -299,6 +299,12 @@ tap_text "Export bookmarks.html" exact || true
 sleep 2
 adb shell ls /sdcard/Download/Aurora 2>/dev/null | tr -d '\r' > "$OUT/export_ls.txt" || true
 if grep -qi "bookmarks.html" "$OUT/export_ls.txt"; then echo "bookmarks export file: YES" >> "$OUT/checks.txt"; else echo "bookmarks export file: NO" >> "$OUT/checks.txt"; fi
+check "settings export history button" "Export history.html" "$OUT/03b-settings.xml"
+tap_text "Export history.html" exact || true
+sleep 2
+adb shell ls /sdcard/Download/Aurora 2>/dev/null | tr -d '\r' > "$OUT/export_ls2.txt" || true
+if grep -qi "history.html" "$OUT/export_ls2.txt"; then echo "history export file: YES" >> "$OUT/checks.txt"; else echo "history export file: NO" >> "$OUT/checks.txt"; fi
+check "settings about version" "Aurora 2.3" "$OUT/03b-settings.xml"
 check "settings https only row" "HTTPS-only" "$OUT/03b-settings.xml"
 tap_text "HTTPS-only" exact || true
 sleep 2
@@ -732,6 +738,7 @@ dump_ui 11d-home-bottom
 check "home top sites card" "TOP SITES" "$OUT/11d-home-bottom.xml"
 check "home top sites host" "amkderb.github.io" "$OUT/11d-home-bottom.xml"
 check "home top sites visit count" "visit" "$OUT/11d-home-bottom.xml"
+check "home see all top sites" "See all top sites" "$OUT/11d-home-bottom.xml"
 # back to the top for the shortcuts editor
 adb shell input swipe $((W / 2)) $((H * 25 / 100)) $((W / 2)) $((H * 85 / 100)) 400 || true
 sleep 1
@@ -746,6 +753,7 @@ check "shortcut editor add button" "Add shortcut" "$OUT/11b-shortcuts.xml"
 check "shortcut editor list item" "Scribd" "$OUT/11b-shortcuts.xml"
 check "shortcut move left button" "Move shortcut left" "$OUT/11b-shortcuts.xml"
 check "shortcut move right button" "Move shortcut right" "$OUT/11b-shortcuts.xml"
+check "shortcut reset button" "Reset shortcuts" "$OUT/11b-shortcuts.xml"
 adb shell input keyevent 4 || true
 sleep 2
 

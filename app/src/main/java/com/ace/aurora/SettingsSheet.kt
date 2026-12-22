@@ -71,6 +71,7 @@ fun SettingsSheet(
     onRemoveEngine: (String) -> Unit = {},
     onExport: () -> Unit,
     onExportBookmarks: () -> Unit = {},
+    onExportHistory: () -> Unit = {},
     onRestore: () -> Unit,
     onImportRoot: () -> Unit,
     onPickBookmarks: () -> Unit,
@@ -257,6 +258,15 @@ fun SettingsSheet(
             color = A.Muted,
             fontSize = 11.sp
         )
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                .border(1.dp, A.Gold, RoundedCornerShape(16.dp))
+                .clickable { onExportHistory() }.padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Export history.html", color = A.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
         Spacer(Modifier.height(18.dp))
         Text("IMPORT FROM CHROME", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
@@ -400,7 +410,20 @@ fun SettingsSheet(
             Text("Add search engine", color = A.Emerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         Spacer(Modifier.height(12.dp))
-        FooterLine("Aurora 2.2 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        Text("ABOUT", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Aurora " + BuildConfig.VERSION_NAME, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("GeckoView 137 engine \u00b7 personal use \u00b7 no accounts, no ads", color = A.Muted, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        FooterLine("Aurora 2.3 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

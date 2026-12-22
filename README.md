@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 2.2 (versionCode 14)
+- Package: `com.ace.aurora`, version 2.3 (versionCode 15)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,14 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 2.3
+
+- Export history.html: Settings > Backup has Export history.html, which saves the whole history as a browsable HTML file named `history.html` in Downloads/Aurora (newest first, same Netscape format Aurora and Chrome imports read) and lists it in Downloads
+- Home TOP SITES card has a See all button that opens the History sheet
+- Home shortcuts editor has a Reset shortcuts button that puts the six default shortcuts back in their original order
+- Tabs sheet has a Close private tabs button (shown only while private tabs are open) that closes every private tab at once, keeping your normal tabs
+- Settings has an ABOUT section showing the Aurora version and the GeckoView 137 engine
 
 ## What is new in 2.2
 

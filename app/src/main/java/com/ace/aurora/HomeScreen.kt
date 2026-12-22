@@ -68,6 +68,7 @@ fun HomeScreen(
     onSeeReading: () -> Unit = {},
     onTopSite: (TopSite) -> Unit = {},
     onSeeRecent: () -> Unit = {},
+    onSeeTopSites: () -> Unit = {},
     onPrivate: () -> Unit = {}
 ) {
     Box(
@@ -97,13 +98,13 @@ fun HomeScreen(
                 val top = topSitesFrom(recent)
                 if (top.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    TopSitesRow(top, onTopSite)
+                    TopSitesRow(top, onTopSite, onSeeTopSites)
                 }
             }
             Spacer(Modifier.height(12.dp))
             StatsStrip(stats)
             Spacer(Modifier.height(12.dp))
-            FooterLine("AURORA 2.2 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            FooterLine("AURORA 2.3 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -380,14 +381,20 @@ fun ReadingRow(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onSeeAll
 }
 
 @Composable
-fun TopSitesRow(items: List<TopSite>, onOpen: (TopSite) -> Unit) {
+fun TopSitesRow(items: List<TopSite>, onOpen: (TopSite) -> Unit, onSeeAll: () -> Unit = {}) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
             .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("TOP SITES", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("Most visited", color = A.Muted, fontSize = 11.sp)
+            Box(
+                Modifier.clip(RoundedCornerShape(10.dp))
+                    .semantics { contentDescription = "See all top sites" }
+                    .clickable { onSeeAll() }.padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text("See all", color = A.Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Spacer(Modifier.height(4.dp))
         items.forEach { s ->

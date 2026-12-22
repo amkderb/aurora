@@ -318,6 +318,13 @@ class AuroraStore(private val ctx: Context) {
     }
 
     @Synchronized
+    fun resetShortcuts() {
+        shortcuts.clear()
+        shortcuts.addAll(defaultShortcuts())
+        saveShortcuts()
+    }
+
+    @Synchronized
     fun moveShortcut(index: Int, dir: Int) {
         if (index < 0 || index >= shortcuts.size) return
         val to = index + dir
