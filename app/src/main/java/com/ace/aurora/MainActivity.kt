@@ -419,6 +419,10 @@ fun AuroraApp(
                             browser.clearHistory()
                             tip("Recent cleared")
                         },
+                        onSeeRecent = {
+                            dropAddressKeyboard()
+                            sheet = "history"
+                        },
                         bookmarks = browser.store.bookmarks,
                         onBookmark = { bm ->
                             dropAddressKeyboard()
@@ -773,6 +777,7 @@ fun AuroraApp(
                 onAddEngine = { n, u -> browser.addCustomEngine(n, u) },
                 onRemoveEngine = { n -> browser.removeCustomEngine(n) },
                 onExport = { scope.launch { tip(browser.exportBackup()) } },
+                onExportBookmarks = { scope.launch { tip(browser.exportBookmarksHtml()) } },
                 onRestore = { tip(browser.restoreBackup()) },
                 onImportRoot = {
                     if (!importBusy) {
@@ -901,6 +906,10 @@ fun AuroraApp(
                     browser.openUrlInActiveTab(item.url)
                 },
                 onRemove = { item -> browser.removeReading(item.url) },
+                onClearAll = {
+                    browser.store.clearReadingList()
+                    tip("Reading list cleared")
+                },
                 onClose = { sheet = "" }
             )
         }

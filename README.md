@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 2.1 (versionCode 13)
+- Package: `com.ace.aurora`, version 2.2 (versionCode 14)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,14 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 2.2
+
+- Home RECENT card has a See all button that opens the full History sheet
+- Export bookmarks as a `bookmarks.html` file (Netscape bookmark format) to Downloads/Aurora, from Settings > Backup; the exported file can be imported back
+- Downloads search: the Downloads sheet has a Search downloads field that filters by file name or link, with "No matching downloads" when nothing matches
+- Reading list search: the Reading list sheet has a Search reading list field, with "No matching reading list" when nothing matches, and a Clear reading list button at the bottom
+- Reader remembers its settings: theme, font (serif / sans) and text size are saved and come back next time
 
 ## What is new in 2.1
 

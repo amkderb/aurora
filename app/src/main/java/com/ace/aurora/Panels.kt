@@ -371,7 +371,12 @@ fun DownloadsSheet(
     onClear: () -> Unit,
     onClose: () -> Unit
 ) {
-    BaseSheet("Downloads", "${items.size} saved in Downloads/Aurora", onClose) {
+    var q by remember { mutableStateOf("") }
+    val needle = q.trim().lowercase()
+    val shown = if (needle.isEmpty()) items else items.filter {
+        it.name.lowercase().contains(needle) || it.url.lowercase().contains(needle)
+    }
+    BaseSheet("Downloads", if (items.isEmpty()) "${items.size} saved in Downloads/Aurora" else "${shown.size} of ${items.size} saved in Downloads/Aurora", onClose) {
         if (items.isEmpty()) {
             Text(
                 "Nothing downloaded yet. Files go to Downloads/Aurora.",
@@ -380,7 +385,12 @@ fun DownloadsSheet(
                 modifier = Modifier.padding(vertical = 14.dp)
             )
         } else {
-            items.take(30).forEach { e ->
+            SheetSearchField(q, "Search downloads") { q = it }
+            Spacer(Modifier.height(8.dp))
+            if (shown.isEmpty()) {
+                Text("No matching downloads", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
+            } else {
+            shown.take(30).forEach { e ->
                 Column(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
                         .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
@@ -436,6 +446,8 @@ fun DownloadsSheet(
                     }
                 }
             }
+            }
+            Spacer(Modifier.height(4.dp))
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
                     .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onClear() }.padding(vertical = 11.dp),
@@ -742,8 +754,13 @@ fun HistorySheet(
 }
 
 @Composable
-fun ReadingListSheet(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onRemove: (ReadingItem) -> Unit, onClose: () -> Unit) {
-    BaseSheet("Reading list", if (items.isEmpty()) "" else "${items.size} saved to read later", onClose) {
+fun ReadingListSheet(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, onRemove: (ReadingItem) -> Unit, onClearAll: () -> Unit = {}, onClose: () -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val needle = q.trim().lowercase()
+    val shown = if (needle.isEmpty()) items else items.filter {
+        it.title.lowercase().contains(needle) || it.url.lowercase().contains(needle)
+    }
+    BaseSheet("Reading list", if (items.isEmpty()) "" else "${shown.size} of ${items.size} saved to read later", onClose) {
         if (items.isEmpty()) {
             Text(
                 "Nothing saved yet. Open a page, tap More and tap Read later.",
@@ -752,7 +769,12 @@ fun ReadingListSheet(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, on
                 modifier = Modifier.padding(vertical = 14.dp)
             )
         } else {
-            items.take(60).forEach { item ->
+            SheetSearchField(q, "Search reading list") { q = it }
+            Spacer(Modifier.height(8.dp))
+            if (shown.isEmpty()) {
+                Text("No matching reading list", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
+            } else {
+            shown.take(60).forEach { item ->
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
                         .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
@@ -773,6 +795,15 @@ fun ReadingListSheet(items: List<ReadingItem>, onOpen: (ReadingItem) -> Unit, on
                         Text("\u2715", color = A.Muted, fontSize = 12.sp)
                     }
                 }
+            }
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(16.dp)).clickable { onClearAll() }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Clear reading list", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
     }
@@ -967,9 +998,10 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
         } catch (_: Throwable) {
         }
     }
-    var textSize by remember { mutableStateOf(17f) }
-    var theme by remember { mutableStateOf(0) }
-    var serif by remember { mutableStateOf(true) }
+    val readerPrefs = remember { ctx.getSharedPreferences("aurora_prefs", Context.MODE_PRIVATE) }
+    var textSize by remember { mutableStateOf(readerPrefs.getFloat("reader_size", 17f)) }
+    var theme by remember { mutableStateOf(readerPrefs.getInt("reader_theme", 0)) }
+    var serif by remember { mutableStateOf(readerPrefs.getBoolean("reader_serif", true)) }
     val words = article.text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
     val readMin = ((words + 199) / 200).coerceAtLeast(1)
     val bg = when (theme) {
@@ -1024,7 +1056,7 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
             Box(
                 Modifier.clip(RoundedCornerShape(12.dp)).background(chip).border(1.dp, line, RoundedCornerShape(12.dp))
                     .semantics { contentDescription = "Reader theme" }
-                    .clickable { theme = (theme + 1) % 3 }.padding(horizontal = 8.dp, vertical = 8.dp),
+                    .clickable { theme = (theme + 1) % 3; readerPrefs.edit().putInt("reader_theme", theme).apply() }.padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -1040,7 +1072,7 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
             Box(
                 Modifier.clip(RoundedCornerShape(12.dp)).background(chip).border(1.dp, line, RoundedCornerShape(12.dp))
                     .semantics { contentDescription = "Reader font" }
-                    .clickable { serif = !serif }.padding(horizontal = 8.dp, vertical = 8.dp),
+                    .clickable { serif = !serif; readerPrefs.edit().putBoolean("reader_serif", serif).apply() }.padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(if (serif) "Serif" else "Sans", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -1048,7 +1080,7 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
             Spacer(Modifier.width(6.dp))
             Box(
                 Modifier.size(34.dp).clip(CircleShape).background(chip).border(1.dp, line, CircleShape)
-                    .clickable { if (textSize > 13f) textSize -= 1f },
+                    .clickable { if (textSize > 13f) { textSize -= 1f; readerPrefs.edit().putFloat("reader_size", textSize).apply() } },
                 contentAlignment = Alignment.Center
             ) {
                 Text("A-", color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1056,7 +1088,7 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit) {
             Spacer(Modifier.width(6.dp))
             Box(
                 Modifier.size(34.dp).clip(CircleShape).background(chip).border(1.dp, line, CircleShape)
-                    .clickable { if (textSize < 24f) textSize += 1f },
+                    .clickable { if (textSize < 24f) { textSize += 1f; readerPrefs.edit().putFloat("reader_size", textSize).apply() } },
                 contentAlignment = Alignment.Center
             ) {
                 Text("A+", color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold)

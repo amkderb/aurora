@@ -67,6 +67,7 @@ fun HomeScreen(
     onReading: (ReadingItem) -> Unit = {},
     onSeeReading: () -> Unit = {},
     onTopSite: (TopSite) -> Unit = {},
+    onSeeRecent: () -> Unit = {},
     onPrivate: () -> Unit = {}
 ) {
     Box(
@@ -92,7 +93,7 @@ fun HomeScreen(
             }
             if (recent.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                RecentRow(recent, onRecent, onClearRecent)
+                RecentRow(recent, onRecent, onClearRecent, onSeeRecent)
                 val top = topSitesFrom(recent)
                 if (top.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
@@ -102,7 +103,7 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             StatsStrip(stats)
             Spacer(Modifier.height(12.dp))
-            FooterLine("AURORA 2.1 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            FooterLine("AURORA 2.2 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -420,13 +421,21 @@ fun TopSitesRow(items: List<TopSite>, onOpen: (TopSite) -> Unit) {
 }
 
 @Composable
-fun RecentRow(items: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onClear: () -> Unit = {}) {
+fun RecentRow(items: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onClear: () -> Unit = {}, onSeeAll: () -> Unit = {}) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(A.Card2)
             .border(1.dp, A.Line, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("RECENT", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.clip(RoundedCornerShape(10.dp))
+                    .semantics { contentDescription = "See all recent" }
+                    .clickable { onSeeAll() }.padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text("See all", color = A.Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.width(4.dp))
             Box(
                 Modifier.clip(RoundedCornerShape(10.dp))
                     .semantics { contentDescription = "Clear recent" }

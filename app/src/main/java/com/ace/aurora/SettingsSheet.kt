@@ -70,6 +70,7 @@ fun SettingsSheet(
     onAddEngine: (String, String) -> Boolean = { _, _ -> false },
     onRemoveEngine: (String) -> Unit = {},
     onExport: () -> Unit,
+    onExportBookmarks: () -> Unit = {},
     onRestore: () -> Unit,
     onImportRoot: () -> Unit,
     onPickBookmarks: () -> Unit,
@@ -241,6 +242,15 @@ fun SettingsSheet(
                 Text("Restore backup", color = if (hasBackup) A.Text else A.Muted, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
         }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                .border(1.dp, A.Emerald, RoundedCornerShape(16.dp))
+                .clickable { onExportBookmarks() }.padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Export bookmarks.html", color = A.Emerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             "Saves bookmarks, history, search engine and site settings to Downloads/Aurora and keeps a copy inside Aurora for restoring",
@@ -390,7 +400,7 @@ fun SettingsSheet(
             Text("Add search engine", color = A.Emerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         Spacer(Modifier.height(12.dp))
-        FooterLine("Aurora 2.1 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 2.2 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

@@ -245,7 +245,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 2.1" "AURORA 2.1" "$OUT/01-home.xml"
+check "home version 2.2" "AURORA 2.2" "$OUT/01-home.xml"
 check "home private button" "Private" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
@@ -294,6 +294,11 @@ dump_ui 03b-settings
 check "settings sheet search engine" "SEARCH ENGINE" "$OUT/03b-settings.xml"
 check "settings export backup" "Export backup" "$OUT/03b-settings.xml"
 check "settings restore backup" "Restore backup" "$OUT/03b-settings.xml"
+check "settings export bookmarks button" "Export bookmarks.html" "$OUT/03b-settings.xml"
+tap_text "Export bookmarks.html" exact || true
+sleep 2
+adb shell ls /sdcard/Download/Aurora 2>/dev/null | tr -d '\r' > "$OUT/export_ls.txt" || true
+if grep -qi "bookmarks.html" "$OUT/export_ls.txt"; then echo "bookmarks export file: YES" >> "$OUT/checks.txt"; else echo "bookmarks export file: NO" >> "$OUT/checks.txt"; fi
 check "settings https only row" "HTTPS-only" "$OUT/03b-settings.xml"
 tap_text "HTTPS-only" exact || true
 sleep 2
@@ -432,6 +437,15 @@ dump_ui 05d-reading-list
 check "reading list sheet" "Reading list" "$OUT/05d-reading-list.xml"
 check "reading list saved page" "Aurora Video Test" "$OUT/05d-reading-list.xml"
 check "reading list remove button" "Remove from reading list" "$OUT/05d-reading-list.xml"
+check "reading list search field" "Search reading list" "$OUT/05d-reading-list.xml"
+check "reading list clear all" "Clear reading list" "$OUT/05d-reading-list.xml"
+tap_text "Search reading list" contains || true
+sleep 1
+adb shell input text "zzzz" || true
+sleep 1
+dump_ui 05d2-reading-search
+check "reading list search filters" "No matching reading list" "$OUT/05d2-reading-search.xml"
+kb_off
 tap_text "Close sheet" exact || adb shell input keyevent 4 || true
 sleep 1
 
@@ -523,6 +537,14 @@ dump_ui 06b2-download
 check "link download listed" "Clear finished list" "$OUT/06b2-download.xml"
 check "download share button" "Share file" "$OUT/06b2-download.xml"
 check "download delete button" "Delete file" "$OUT/06b2-download.xml"
+check "downloads search field" "Search downloads" "$OUT/06b2-download.xml"
+tap_text "Search downloads" contains || true
+sleep 1
+adb shell input text "zzzz" || true
+sleep 1
+dump_ui 06b2b-download-search
+check "downloads search filters" "No matching downloads" "$OUT/06b2b-download-search.xml"
+kb_off
 tap_text "Close sheet" exact || adb shell input keyevent 4 || true
 sleep 2
 # Make sure the downloads sheet closed; another BACK here would navigate the page away
@@ -701,6 +723,7 @@ dump_ui 11c-home-lower
 check "home reading card" "READ LATER" "$OUT/11c-home-lower.xml"
 check "home reading see all" "See reading list" "$OUT/11c-home-lower.xml"
 check "home clear recent button" "Clear recent" "$OUT/11c-home-lower.xml"
+check "home see all recent" "See all recent" "$OUT/11c-home-lower.xml"
 # 2.1: scroll down to the TOP SITES card at the bottom of home
 adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 25 / 100)) 400 || true
 sleep 2

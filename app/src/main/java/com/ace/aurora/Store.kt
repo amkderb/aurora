@@ -702,6 +702,12 @@ class AuroraStore(private val ctx: Context) {
         saveReading()
     }
 
+    @Synchronized
+    fun clearReadingList() {
+        readingList.clear()
+        saveReading()
+    }
+
     fun isInReadingList(url: String): Boolean = readingList.any { it.url == url }
 
     private fun saveReading() {

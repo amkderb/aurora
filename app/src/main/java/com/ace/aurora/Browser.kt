@@ -1111,6 +1111,35 @@ class AuroraBrowser(private val app: Context) {
         }
     }
 
+    suspend fun exportBookmarksHtml(): String {
+        val list = ArrayList(store.bookmarks)
+        val sb = StringBuilder()
+        sb.append("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n")
+        sb.append("<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n")
+        sb.append("<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n")
+        for (b in list) {
+            val t = b.title.ifBlank { b.url }.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+            val u = b.url.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+            sb.append("    <DT><A HREF=\"$u\" ADD_DATE=\"${b.time / 1000}\">$t</A>\n")
+        }
+        sb.append("</DL><p>\n")
+        return try {
+            val bytes = sb.toString().toByteArray(Charsets.UTF_8)
+            val saved = withContext(Dispatchers.IO) {
+                Downloads.saveStream(app, "bookmarks.html", "text/html", ByteArrayInputStream(bytes)) { _, _ -> }
+            }
+            val e = DownloadEntry(
+                UUID.randomUUID().toString(), "bookmarks.html", "aurora://bookmarks", "text/html",
+                saved.uriString, saved.path, System.currentTimeMillis(), saved.size, "done"
+            )
+            e.progress = 1f
+            store.addDownload(e)
+            "Exported ${list.size} bookmarks to ${saved.path}"
+        } catch (e: Throwable) {
+            "Export failed: ${e.message}"
+        }
+    }
+
     fun setSearchEngine(id: String) {
         store.updateSearchEngine(id)
         tip("Search engine: " + store.engineLabel(id))
