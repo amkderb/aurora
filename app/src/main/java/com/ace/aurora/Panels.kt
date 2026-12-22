@@ -91,6 +91,9 @@ fun TabsSheet(
     onPick: (TabState) -> Unit,
     onCloseTab: (TabState) -> Unit,
     onReopenClosed: () -> Unit,
+    onRestoreWindow: () -> Unit = {},
+    lastWindowCount: Int = 0,
+    onMuteTab: (TabState) -> Unit = {},
     onNewTab: () -> Unit,
     onNewPrivate: () -> Unit,
     onCloseAll: () -> Unit,
@@ -125,7 +128,8 @@ fun TabsSheet(
                             tab, tab.id == activeId, Modifier.weight(1f), onPick, onCloseTab,
                             canLeft = iAll > 0,
                             canRight = iAll >= 0 && iAll < tabs.size - 1,
-                            onMove = onMove
+                            onMove = onMove,
+                            onMuteTab = onMuteTab
                         )
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -153,7 +157,8 @@ fun TabsSheet(
                             tab, tab.id == activeId, Modifier.weight(1f), onPick, onCloseTab,
                             canLeft = iAll > 0,
                             canRight = iAll >= 0 && iAll < tabs.size - 1,
-                            onMove = onMove
+                            onMove = onMove,
+                            onMuteTab = onMuteTab
                         )
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -205,6 +210,16 @@ fun TabsSheet(
                 Text("Reopen closed tab ($closedCount)", color = A.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
+        if (lastWindowCount > 0) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                    .border(1.dp, A.Gold, RoundedCornerShape(16.dp)).clickable { onRestoreWindow() }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Restore last window ($lastWindowCount " + (if (lastWindowCount == 1) "tab" else "tabs") + ")", color = A.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
         if (tabs.size > 1) {
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -252,7 +267,8 @@ fun TabCard(
     onCloseTab: (TabState) -> Unit,
     canLeft: Boolean = false,
     canRight: Boolean = false,
-    onMove: (TabState, Int) -> Unit = { _, _ -> }
+    onMove: (TabState, Int) -> Unit = { _, _ -> },
+    onMuteTab: (TabState) -> Unit = {}
 ) {
     Column(
         modifier.height(92.dp).clip(RoundedCornerShape(16.dp))
@@ -295,6 +311,14 @@ fun TabCard(
                 }
             }
             Box(
+                Modifier.size(22.dp).clip(CircleShape)
+                    .semantics { contentDescription = if (tab.muted) "Unmute tab" else "Mute tab" }
+                    .clickable { onMuteTab(tab) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (tab.muted) "\uD83D\uDD07" else "\uD83D\uDD0A", color = if (tab.muted) A.Gold else A.Muted, fontSize = 10.sp)
+            }
+            Box(
                 Modifier.size(24.dp).clip(CircleShape).clickable { onCloseTab(tab) },
                 contentAlignment = Alignment.Center
             ) {
@@ -320,6 +344,7 @@ fun LinkSheet(
     showBookworm: Boolean = false,
     showSonar: Boolean = false,
     onDownload: () -> Unit = {},
+    onSaveImage: () -> Unit = {},
     onBookworm: () -> Unit = {},
     onSonar: () -> Unit = {},
     onAskPally: () -> Unit = {},
@@ -377,11 +402,11 @@ fun LinkSheet(
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
                 .border(1.dp, A.Line, RoundedCornerShape(16.dp))
-                .clickable { onDownload() }.padding(vertical = 12.dp),
+                .clickable { if (target.kind == "image") onSaveImage() else onDownload() }.padding(vertical = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                if (target.kind == "image") "Download image" else "Download link",
+                if (target.kind == "image") "Save image" else "Download link",
                 color = A.Text,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp
@@ -454,6 +479,8 @@ fun DownloadsSheet(
     onShare: (DownloadEntry) -> Unit = {},
     onDelete: (DownloadEntry) -> Unit = {},
     onRetry: (DownloadEntry) -> Unit = {},
+    onPause: (DownloadEntry) -> Unit = {},
+    onResume: (DownloadEntry) -> Unit = {},
     onClear: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -485,13 +512,16 @@ fun DownloadsSheet(
                 ) {
                     Text(e.name, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(3.dp))
+                    val speedTxt = if (e.speed > 1f) " \u00b7 " + fmtSpeed(e.speed) else ""
+                    val etaTxt = if (e.etaSec > 0) " \u00b7 " + fmtEta(e.etaSec) + " left" else ""
                     val status = when (e.status) {
-                        "downloading" -> "Downloading\u2026 ${(e.progress * 100).toInt()}%"
+                        "downloading" -> "Downloading\u2026 ${(e.progress * 100).toInt()}%$speedTxt$etaTxt"
+                        "paused" -> "Paused \u00b7 ${(e.progress * 100).toInt()}%$speedTxt"
                         "done" -> "Saved \u00b7 ${fmtSize(e.total)} \u00b7 ${fmtTime(e.time)}"
                         else -> "Failed \u00b7 tap Retry to try again"
                     }
                     Text(status, color = if (e.status == "done") A.Emerald else A.Muted, fontSize = 11.sp)
-                    if (e.status == "downloading") {
+                    if (e.status == "downloading" || e.status == "paused") {
                         Spacer(Modifier.height(6.dp))
                         Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(A.Line)) {
                             Box(
@@ -502,7 +532,29 @@ fun DownloadsSheet(
                     }
                     Spacer(Modifier.height(4.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        if (e.status != "done" && e.status != "downloading") {
+                        if (e.status == "downloading") {
+                            Text(
+                                "Pause",
+                                color = A.Gold,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onPause(e) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        if (e.status == "paused") {
+                            Text(
+                                "Resume download",
+                                color = A.Emerald,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onResume(e) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        if (e.status == "failed") {
                             Text(
                                 "Retry",
                                 color = A.Emerald,
@@ -594,8 +646,8 @@ fun BookmarksSheet(
     onOpen: (Bookmark) -> Unit,
     onOpenNewTab: (Bookmark) -> Unit = {},
     onRemove: (Bookmark) -> Unit,
-    onEdit: (String, String, String) -> Boolean = { _, _, _ -> false },
-    onAdd: (String, String) -> Boolean = { _, _ -> false },
+    onEdit: (String, String, String, String) -> Boolean = { _, _, _, _ -> false },
+    onAdd: (String, String, String) -> Boolean = { _, _, _ -> false },
     onClose: () -> Unit
 ) {
     var q by remember { mutableStateOf("") }
@@ -603,6 +655,8 @@ fun BookmarksSheet(
     var adding by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
+    var folder by remember { mutableStateOf("") }
+    var folderFilter by remember { mutableStateOf("") }
     var sortAz by remember { mutableStateOf(false) }
     val inEditor = editingUrl.isNotBlank() || adding
     val needle = q.trim().lowercase()
@@ -653,17 +707,36 @@ fun BookmarksSheet(
                     )
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (folder.isEmpty()) Text("Folder (optional)", color = A.Muted, fontSize = 13.sp, maxLines = 1)
+                    BasicTextField(
+                        value = folder,
+                        onValueChange = { folder = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = A.Text, fontSize = 13.sp),
+                        cursorBrush = SolidColor(A.Emerald),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Bookmark folder" }
+                    )
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(A.Emerald)
                         .clickable {
-                            val ok = if (adding) onAdd(title, url) else onEdit(editingUrl, title, url)
+                            val ok = if (adding) onAdd(title, url, folder) else onEdit(editingUrl, title, url, folder)
                             if (ok) {
                                 adding = false
                                 editingUrl = ""
                                 title = ""
                                 url = ""
+                                folder = ""
                             }
                         }.padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
@@ -678,6 +751,7 @@ fun BookmarksSheet(
                             editingUrl = ""
                             title = ""
                             url = ""
+                            folder = ""
                         }.padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -693,6 +767,7 @@ fun BookmarksSheet(
                         editingUrl = ""
                         title = ""
                         url = ""
+                        folder = ""
                     }.padding(vertical = 11.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -720,11 +795,36 @@ fun BookmarksSheet(
                         Text(if (sortAz) "A-Z" else "Newest", color = A.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+                val folders = items.map { it.folder }.filter { it.isNotBlank() }.distinct()
+                if (folders.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(12.dp)).background(if (folderFilter.isEmpty()) A.Emerald else A.Card)
+                                .border(1.dp, if (folderFilter.isEmpty()) A.Emerald else A.Line, RoundedCornerShape(12.dp))
+                                .clickable { folderFilter = "" }.padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("All folders", color = if (folderFilter.isEmpty()) A.EmeraldDeep else A.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        folders.take(4).forEach { f ->
+                            Box(
+                                Modifier.clip(RoundedCornerShape(12.dp)).background(if (folderFilter == f) A.Emerald else A.Card)
+                                    .border(1.dp, if (folderFilter == f) A.Emerald else A.Line, RoundedCornerShape(12.dp))
+                                    .clickable { folderFilter = f }.padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(f, color = if (folderFilter == f) A.EmeraldDeep else A.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
-                if (shown.isEmpty()) {
+                val folderShown = if (folderFilter.isEmpty()) shown else shown.filter { it.folder == folderFilter }
+                if (folderShown.isEmpty()) {
                     Text("No matching bookmarks", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
                 } else {
-                    ordered.take(60).forEach { bm ->
+                    (if (sortAz) folderShown.sortedBy { it.title.lowercase() } else folderShown).take(60).forEach { bm ->
                         Row(
                             Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
                                 .background(A.Card).border(1.dp, A.Line, RoundedCornerShape(14.dp))
@@ -733,7 +833,7 @@ fun BookmarksSheet(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(bm.title.ifBlank { bm.url }, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(bm.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(if (bm.folder.isNotBlank()) "Folder: " + bm.folder else bm.url, color = A.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Text(
                                 "New tab",
@@ -757,6 +857,7 @@ fun BookmarksSheet(
                                         editingUrl = bm.url
                                         title = bm.title
                                         url = bm.url
+                                        folder = bm.folder
                                     }.padding(horizontal = 8.dp, vertical = 6.dp)
                             )
                             Box(
@@ -1157,6 +1258,13 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit, inReadingList: Bo
     var textSize by remember { mutableStateOf(readerPrefs.getFloat("reader_size", 17f)) }
     var theme by remember { mutableStateOf(readerPrefs.getInt("reader_theme", 0)) }
     var serif by remember { mutableStateOf(readerPrefs.getBoolean("reader_serif", true)) }
+    var lineSpacing by remember { mutableStateOf(readerPrefs.getFloat("reader_line", 1.5f)) }
+    val spacingLabel = when {
+        lineSpacing < 1.45f -> "1.35\u00d7"
+        lineSpacing < 1.65f -> "1.5\u00d7"
+        lineSpacing < 1.9f -> "1.75\u00d7"
+        else -> "2\u00d7"
+    }
     val words = article.text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
     val readMin = ((words + 199) / 200).coerceAtLeast(1)
     val bg = when (theme) {
@@ -1304,6 +1412,23 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit, inReadingList: Bo
             ) {
                 Text(if (inReadingList) "Saved to list \u2713" else "Save to list", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(chip).border(1.dp, line, RoundedCornerShape(12.dp))
+                    .semantics { contentDescription = "Reader line spacing" }
+                    .clickable {
+                        lineSpacing = when {
+                            lineSpacing < 1.45f -> 1.5f
+                            lineSpacing < 1.65f -> 1.75f
+                            lineSpacing < 1.9f -> 2.0f
+                            else -> 1.35f
+                        }
+                        readerPrefs.edit().putFloat("reader_line", lineSpacing).apply()
+                    }.padding(horizontal = 10.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Spacing $spacingLabel", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
@@ -1314,7 +1439,7 @@ fun ReaderOverlay(article: ReaderArticle, onClose: () -> Unit, inReadingList: Bo
                 Text(article.byline, color = if (theme == 0) A.Gold else sub, fontSize = 12.sp)
             }
             Spacer(Modifier.height(14.dp))
-            Text(article.text, color = fg.copy(alpha = 0.92f), fontFamily = body, fontSize = textSize.sp, lineHeight = (textSize * 1.5f).sp)
+            Text(article.text, color = fg.copy(alpha = 0.92f), fontFamily = body, fontSize = textSize.sp, lineHeight = (textSize * lineSpacing).sp)
             Spacer(Modifier.height(30.dp))
         }
     }
@@ -1349,12 +1474,94 @@ fun FindBar(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        val label = if (info != null && query.isNotBlank()) "${info.current}/${info.total}" else ""
+        val label = when {
+            info == null || query.isBlank() -> ""
+            info.total <= 0 -> "No matches"
+            else -> "${info.current}/${info.total}"
+        }
         if (label.isNotEmpty()) {
             Text(label, color = A.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
         }
         Text("\u2191", color = A.Text, fontSize = 16.sp, modifier = Modifier.clickable { onPrev() }.padding(horizontal = 8.dp))
         Text("\u2193", color = A.Text, fontSize = 16.sp, modifier = Modifier.clickable { onNext() }.padding(horizontal = 8.dp))
         Text("\u2715", color = A.Muted, fontSize = 13.sp, modifier = Modifier.clickable { onClose() }.padding(horizontal = 6.dp))
+    }
+}
+
+@Composable
+fun PermissionsSheet(
+    host: String,
+    camera: Boolean,
+    microphone: Boolean,
+    location: Boolean,
+    notifications: Boolean,
+    onToggle: (String, Boolean) -> Unit,
+    onClose: () -> Unit
+) {
+    val rows = listOf(
+        Triple("camera", "Camera", camera),
+        Triple("microphone", "Microphone", microphone),
+        Triple("location", "Location", location),
+        Triple("notifications", "Notifications", notifications)
+    )
+    BaseSheet("Site permissions", if (host.isBlank()) "Open a page first" else "For $host only", onClose) {
+        rows.forEach { (id, label, on) ->
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(A.Card)
+                    .border(1.dp, A.Line, RoundedCornerShape(14.dp)).clickable { onToggle(id, !on) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = A.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (on) "Allowed on $host" else "Blocked on $host", color = A.Muted, fontSize = 11.sp)
+                }
+                Text(if (on) "ON" else "BLOCKED", color = if (on) A.Emerald else A.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text("Tap a permission to allow or block it for this site.", color = A.Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+fun OfflinePagesSheet(
+    items: List<OfflinePage>,
+    onOpen: (OfflinePage) -> Unit,
+    onRemove: (OfflinePage) -> Unit,
+    onClose: () -> Unit
+) {
+    BaseSheet("Saved pages", if (items.isEmpty()) "Pages saved to read offline" else "${items.size} saved offline", onClose) {
+        if (items.isEmpty()) {
+            Text("Nothing saved yet. Open a page, then tap More and Save offline.", color = A.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
+        } else {
+            items.take(40).forEach { page ->
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(A.Card)
+                        .border(1.dp, A.Line, RoundedCornerShape(14.dp)).clickable { onOpen(page) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(page.title.ifBlank { page.url }, color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(page.url, color = A.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Saved offline \u00b7 " + fmtTime(page.time), color = A.Muted, fontSize = 10.sp)
+                    }
+                    Text(
+                        "Open",
+                        color = A.Emerald,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onOpen(page) }.padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        "Remove",
+                        color = A.Muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).semantics { contentDescription = "Remove offline page" }.clickable { onRemove(page) }.padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
     }
 }

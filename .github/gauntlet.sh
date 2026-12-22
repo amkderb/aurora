@@ -145,6 +145,76 @@ PY
   fi
 }
 
+
+# 2.9 helpers: find a node with real on-screen bounds, scrolling the sheet until it is visible
+coord_on_screen() { # xml want
+  python3 - "$1" "$2" "$W" "$H" <<'PYW'
+import sys, re, xml.etree.ElementTree as ET
+path, want, W, H = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+try: root = ET.parse(path).getroot()
+except Exception:
+    print(''); sys.exit(0)
+parent = {c: p for p in root.iter() for c in p}
+def own(n):
+    m = re.match(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', n.get('bounds') or '')
+    if not m: return None
+    x1,y1,x2,y2 = (int(m.group(i)) for i in (1,2,3,4))
+    return (x1,y1,x2,y2) if x2 > x1 and y2 > y1 else None
+best = None
+for n in root.iter('node'):
+    t = (n.get('text') or '').strip()
+    d = (n.get('content-desc') or '').strip()
+    if want not in t and want not in d: continue
+    b = own(n); cur = n; steps = 0
+    while b is None and cur is not None and steps < 6:
+        cur = parent.get(cur); b = own(cur) if cur is not None else None; steps += 1
+    if b is None: continue
+    x1,y1,x2,y2 = b
+    cx, cy = (x1+x2)//2, (y1+y2)//2
+    if 0 <= cx < W and 0 <= cy < H:
+        best = (cx, cy); break
+if best: print(best[0], best[1])
+PYW
+}
+scroll_show() { # want file [tries]
+  local want="$1" file="$2" tries="${3:-8}" i c
+  for i in $(seq 1 $tries); do
+    dump_ui "$file"
+    c=$(coord_on_screen "$OUT/$file.xml" "$want")
+    if [ -n "$c" ]; then return 0; fi
+    adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 46 / 100)) 300 || true
+    sleep 1
+  done
+  dump_ui "$file"
+  return 0
+}
+scroll_back() { # want file [tries]
+  local want="$1" file="$2" tries="${3:-10}" i c
+  for i in $(seq 1 $tries); do
+    dump_ui "$file"
+    c=$(coord_on_screen "$OUT/$file.xml" "$want")
+    if [ -n "$c" ]; then return 0; fi
+    adb shell input swipe $((W / 2)) $((H * 46 / 100)) $((W / 2)) $((H * 80 / 100)) 300 || true
+    sleep 1
+  done
+  dump_ui "$file"
+  return 0
+}
+scroll_tap() { # want [settle]
+  local want="$1" settle="${2:-2}" c
+  scroll_show "$want" "scroll-last" 9
+  c=$(coord_on_screen "$OUT/scroll-last.xml" "$want")
+  if [ -n "$c" ]; then
+    adb shell input tap $c || true
+    sleep "$settle"
+    echo "scroll-tapped [$want] at $c" | tee -a "$OUT/taps.txt"
+    return 0
+  else
+    echo "SCROLL NOT FOUND: [$want]" | tee -a "$OUT/taps.txt"
+    return 1
+  fi
+}
+
 # Long-press a link on the page: find a small node whose text matches a known link label.
 long_press_link() {
   local file="$1"
@@ -247,7 +317,7 @@ check "home AURORA" "AURORA" "$OUT/01-home.xml"
 check "home address placeholder" "Search or type a URL" "$OUT/01-home.xml"
 check "home Ask Pally" "Ask Pally" "$OUT/01-home.xml"
 check "home More" "More" "$OUT/01-home.xml"
-check "home version 2.8" "AURORA 2.8" "$OUT/01-home.xml"
+check "home version 2.9" "AURORA 2.9" "$OUT/01-home.xml"
 check "home private button" "Private" "$OUT/01-home.xml"
 
 # 1) Address bar -> example.com
@@ -273,28 +343,25 @@ check "more detect tile" "Detect videos" "$OUT/03-more.xml"
 check "more copy link tile" "Copy link" "$OUT/03-more.xml"
 check "more read later tile" "Read later" "$OUT/03-more.xml"
 check "more reading list tile" "Reading list" "$OUT/03-more.xml"
-# 2.8: Page zoom row and the ad-block card sit below the tiles: scroll a little, then check them
-adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 45 / 100)) 350 || true
-sleep 2
-dump_ui 03-more-zoom
-check "more sheet" "Block ads + trackers" "$OUT/03-more-zoom.xml"
-check "ad block toggle" "Block ads + trackers" "$OUT/03-more-zoom.xml"
-check "more site ads row" "Ads on example.com" "$OUT/03-more-zoom.xml"
+# 2.9: zoom, ad block, new tiles and per-site rows all sit below the fold: scroll to each before checking
+scroll_show "Zoom in" "03-more-zoom" 5
 check "more zoom label" "Page zoom" "$OUT/03-more-zoom.xml"
 check "more zoom in button" "Zoom in" "$OUT/03-more-zoom.xml"
 check "more zoom out button" "Zoom out" "$OUT/03-more-zoom.xml"
-tap_text "Zoom in" exact || true
-sleep 2
+scroll_tap "Zoom in" 2
 dump_ui 03-more-zoom2
 check "zoom applied 125" "125%" "$OUT/03-more-zoom2.xml"
-tap_text "Zoom out" exact || true
-sleep 2
-# The Import from Chrome row sits at the bottom of the scrollable More sheet: scroll down to it, check it, then reopen More at the top.
-adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
-sleep 1
-adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
-sleep 2
-dump_ui 03-more-bottom
+scroll_tap "Zoom out" 2
+scroll_show "Block ads + trackers" "03-more-ads" 5
+check "more sheet" "Block ads + trackers" "$OUT/03-more-ads.xml"
+check "ad block toggle" "Block ads + trackers" "$OUT/03-more-ads.xml"
+scroll_show "Ads on example.com" "03-more-ads2" 4
+check "more site ads row" "Ads on example.com" "$OUT/03-more-ads2.xml"
+scroll_show "Full screenshot" "03-more-newtiles" 4
+check "more full screenshot tile" "Full screenshot" "$OUT/03-more-newtiles.xml"
+check "more add to home tile" "Add to Home" "$OUT/03-more-newtiles.xml"
+check "more saved pages tile" "Saved pages" "$OUT/03-more-newtiles.xml"
+scroll_show "Import from Chrome" "03-more-bottom" 8
 check "more default browser row" "Default browser" "$OUT/03-more-bottom.xml"
 check "more default browser status" "Aurora isn't your default browser" "$OUT/03-more-bottom.xml"
 check "more import chrome row" "Import from Chrome" "$OUT/03-more-bottom.xml"
@@ -302,120 +369,104 @@ adb shell input keyevent 4 || true
 sleep 2
 tap_nav 5
 sleep 2
-tap_text "Settings" exact || true
-sleep 2
+scroll_tap "Settings" 2
 shot 03b-settings 1
 dump_ui 03b-settings
 check "settings sheet search engine" "SEARCH ENGINE" "$OUT/03b-settings.xml"
 check "settings export backup" "Export backup" "$OUT/03b-settings.xml"
 check "settings restore backup" "Restore backup" "$OUT/03b-settings.xml"
-# 2.8: the export buttons sit below the fold in Settings now: scroll down to them, check and tap, then scroll back to the top
-adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 42 / 100)) 350 || true
-sleep 2
-dump_ui 03b-settings-export
+scroll_show "HOMEPAGE" "03b-settings-home" 5
+check "settings homepage section" "HOMEPAGE" "$OUT/03b-settings-home.xml"
+check "settings homepage field" "Homepage URL" "$OUT/03b-settings-home.xml"
+# 2.9: export buttons sit below the fold in Settings: scroll to each, check, tap; then back to the top
+scroll_show "Export bookmarks.html" "03b-settings-export" 8
 check "settings export bookmarks button" "Export bookmarks.html" "$OUT/03b-settings-export.xml"
-tap_text "Export bookmarks.html" exact || true
-sleep 2
+scroll_tap "Export bookmarks.html" 2
 adb shell ls /sdcard/Download/Aurora 2>/dev/null | tr -d '\r' > "$OUT/export_ls.txt" || true
 if grep -qi "bookmarks.html" "$OUT/export_ls.txt"; then echo "bookmarks export file: YES" >> "$OUT/checks.txt"; else echo "bookmarks export file: NO" >> "$OUT/checks.txt"; fi
-check "settings export history button" "Export history.html" "$OUT/03b-settings-export.xml"
-tap_text "Export history.html" exact || true
-sleep 2
+scroll_show "Export history.html" "03b-settings-export2" 6
+check "settings export history button" "Export history.html" "$OUT/03b-settings-export2.xml"
+scroll_tap "Export history.html" 2
 adb shell ls /sdcard/Download/Aurora 2>/dev/null | tr -d '\r' > "$OUT/export_ls2.txt" || true
 if grep -qi "history.html" "$OUT/export_ls2.txt"; then echo "history export file: YES" >> "$OUT/checks.txt"; else echo "history export file: NO" >> "$OUT/checks.txt"; fi
-adb shell input swipe $((W / 2)) $((H * 42 / 100)) $((W / 2)) $((H * 88 / 100)) 300 || true
-sleep 1
-adb shell input swipe $((W / 2)) $((H * 42 / 100)) $((W / 2)) $((H * 88 / 100)) 300 || true
+scroll_show "Export reading.html" "03b-settings-export3" 4
+check "settings export reading button" "Export reading.html" "$OUT/03b-settings-export3.xml"
+scroll_tap "Export reading.html" 2
+adb shell ls /sdcard/Download/Aurora 2>/dev/null | tr -d '\r' > "$OUT/export_ls3.txt" || true
+if grep -qi "reading.html" "$OUT/export_ls3.txt"; then echo "reading export file: YES" >> "$OUT/checks.txt"; else echo "reading export file: NO" >> "$OUT/checks.txt"; fi
+for _i in 1 2 3 4 5 6 7 8; do adb shell input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 85 / 100)) 250 || true; done
 sleep 2
 dump_ui 03b-settings-top
 check "settings ecosia chip" "Ecosia" "$OUT/03b-settings.xml"
-check "settings https only row" "HTTPS-only" "$OUT/03b-settings.xml"
-tap_text "HTTPS-only" exact || true
-sleep 2
-dump_ui 03b2-https-only
-check "https only toggles on" "http:// links are upgraded to https" "$OUT/03b2-https-only.xml"
-tap_text "HTTPS-only" exact || true
-sleep 2
-dump_ui 03b3-https-off
-check "https only toggles off" "http:// links stay as typed" "$OUT/03b3-https-off.xml"
-check "settings clear on exit row" "Clear on exit" "$OUT/03b3-https-off.xml"
-check "settings dnt row" "Send Do Not Track" "$OUT/03b3-https-off.xml"
-tap_text "Send Do Not Track" exact || true
-sleep 2
-dump_ui 03b4-dnt-on
-check "dnt toggles on" "DNT and GPC headers" "$OUT/03b4-dnt-on.xml"
-tap_text "Clear on exit" exact || true
-sleep 2
-dump_ui 03b5-clear-on-exit
-check "clear on exit toggles on" "wiped next time Aurora opens" "$OUT/03b5-clear-on-exit.xml"
 check "settings default browser section" "DEFAULT BROWSER" "$OUT/03b-settings.xml"
 check "settings default browser status off" "Aurora isn't your default browser" "$OUT/03b-settings.xml"
 check "settings default browser button" "Make Aurora default browser" "$OUT/03b-settings.xml"
 check "settings private lock row" "Lock private tabs" "$OUT/03b-settings.xml"
 check "settings test notification row" "Test notification" "$OUT/03b-settings.xml"
-tap_text "Test notification" exact || true
-sleep 2
+check "settings https only row" "HTTPS-only" "$OUT/03b-settings.xml"
+scroll_tap "HTTPS-only" 2
+dump_ui 03b2-https-only
+check "https only toggles on" "http:// links are upgraded to https" "$OUT/03b2-https-only.xml"
+scroll_tap "HTTPS-only" 2
+dump_ui 03b3-https-off
+check "https only toggles off" "http:// links stay as typed" "$OUT/03b3-https-off.xml"
+scroll_show "Send Do Not Track" "03b3-dnt-row" 5
+check "settings dnt row" "Send Do Not Track" "$OUT/03b3-dnt-row.xml"
+scroll_tap "Send Do Not Track" 2
+dump_ui 03b4-dnt-on
+check "dnt toggles on" "DNT and GPC headers" "$OUT/03b4-dnt-on.xml"
+scroll_show "Clear on exit" "03b4-clear-row" 5
+check "settings clear on exit row" "Clear on exit" "$OUT/03b4-clear-row.xml"
+scroll_tap "Clear on exit" 2
+dump_ui 03b5-clear-on-exit
+check "clear on exit toggles on" "wiped next time Aurora opens" "$OUT/03b5-clear-on-exit.xml"
+scroll_tap "Test notification" 2
 adb shell dumpsys notification --noredact 2>/dev/null | tr -d '\r' > "$OUT/notif.txt" || true
 if grep -q "aurora_downloads" "$OUT/notif.txt" || grep -q "Download complete" "$OUT/notif.txt"; then echo "download notification posted: YES" >> "$OUT/checks.txt"; else echo "download notification posted: NO" >> "$OUT/checks.txt"; fi
-tap_text "Make Aurora default browser" exact || true
-sleep 3
+scroll_tap "Make Aurora default browser" 3
 shot 03d-default-dialog 1
 dump_ui 03d-default-dialog
 adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -E 'topResumedActivity|mResumedActivity' | head -1 > "$OUT/03d-top.txt" || true
 if grep -q "com.ace.aurora" "$OUT/03d-top.txt"; then echo "default role dialog opened: NO" >> "$OUT/checks.txt"; else echo "default role dialog opened: YES" >> "$OUT/checks.txt"; fi
 adb shell input keyevent 4 || true
 sleep 2
-dump_ui 03e-settings-back
+scroll_show "Aurora isn't your default browser" "03e-settings-back" 4
 check "settings back after role dialog" "Aurora isn't your default browser" "$OUT/03e-settings-back.xml"
-# Custom search engine section at the bottom of Settings: scroll to it, add one and check it shows up
-adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 25 / 100)) 300 || true
-sleep 1
-adb shell input swipe $((W / 2)) $((H * 70 / 100)) $((W / 2)) $((H * 35 / 100)) 300 || true
-sleep 2
-dump_ui 03f-settings-custom
-check "settings about version" "Aurora 2.8" "$OUT/03f-settings-custom.xml"
+# 2.9: import, data, custom search engine and about sections at the bottom of Settings
+scroll_show "Import from Chrome" "03f-import" 12
+check "settings import chrome" "Import from Chrome" "$OUT/03f-import.xml"
+check "settings import bookmarks file" "Bookmarks.html" "$OUT/03f-import.xml"
+check "settings import history file" "History.json" "$OUT/03f-import.xml"
+check "settings import history html note" "An Aurora history.html export" "$OUT/03f-import.xml"
+scroll_show "Clear cache" "03f-data" 6
+check "settings clear cookies button" "Clear cookies and site data" "$OUT/03f-data.xml"
+check "settings clear cache button" "Clear cache" "$OUT/03f-data.xml"
+scroll_tap "Clear cache" 2
+scroll_tap "Clear cookies and site data" 2
+scroll_show "CUSTOM SEARCH ENGINE" "03f-settings-custom" 8
 check "settings custom search section" "CUSTOM SEARCH ENGINE" "$OUT/03f-settings-custom.xml"
 check "settings engine name field" "Engine name" "$OUT/03f-settings-custom.xml"
 check "settings engine url field" "Engine URL" "$OUT/03f-settings-custom.xml"
 check "settings add search engine button" "Add search engine" "$OUT/03f-settings-custom.xml"
-check "settings import chrome" "Import from Chrome" "$OUT/03f-settings-custom.xml"
-check "settings import bookmarks file" "Bookmarks.html" "$OUT/03f-settings-custom.xml"
-check "settings import history file" "History.json" "$OUT/03f-settings-custom.xml"
-check "settings import history html note" "An Aurora history.html export" "$OUT/03f-settings-custom.xml"
-check "settings clear cookies button" "Clear cookies and site data" "$OUT/03f-settings-custom.xml"
-check "settings clear cache button" "Clear cache" "$OUT/03f-settings-custom.xml"
-tap_text "Clear cache" exact || true
-sleep 2
-tap_text "Clear cookies and site data" exact || true
-sleep 2
-tap_text "Engine name" contains || true
-sleep 1
+scroll_tap "Engine name" 1
 adb shell input text "Test" || true
 sleep 1
 adb shell input keyevent 4 || true
 sleep 2
-adb shell input swipe $((W / 2)) $((H * 70 / 100)) $((W / 2)) $((H * 35 / 100)) 300 || true
-sleep 1
-dump_ui 03f0-after-name
-tap_text "Engine URL" contains || true
-sleep 1
+scroll_tap "Engine URL" 1
 adb shell input text "example.com/search?q=test" || true
 sleep 1
 adb shell input keyevent 4 || true
 sleep 2
-adb shell input swipe $((W / 2)) $((H * 70 / 100)) $((W / 2)) $((H * 35 / 100)) 300 || true
-sleep 1
-shot 03f-before-add 1
-dump_ui 03f-before-add
-tap_text "Add search engine" exact || true
-sleep 2
+scroll_tap "Add search engine" 2
 shot 03f-custom-added 1
 dump_ui 03f-custom-added
-check "custom search engine added" "Test" "$OUT/03f-custom-added.xml"
-check "custom engine remove button" "Remove custom engine" "$OUT/03f-custom-added.xml"
-# scroll back up a little so the Import button is on screen, tap it, then leave Settings back to More
-adb shell input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 80 / 100)) 300 || true
-sleep 2
+scroll_show "Remove custom engine" "03f-custom-added2" 5
+check "custom search engine added" "Test" "$OUT/03f-custom-added2.xml"
+check "custom engine remove button" "Remove custom engine" "$OUT/03f-custom-added2.xml"
+scroll_show "Aurora 2.9" "03f-about" 8
+check "settings about version" "Aurora 2.9" "$OUT/03f-about.xml"
+scroll_back "Import from Chrome" "03c-before-import" 14
 tap_text "Import from Chrome" exact || true
 sleep 2
 sleep 3
@@ -511,53 +562,63 @@ check "detect open button" "Open" "$OUT/06-detect-videos.xml"
 tap_text "Close" exact || adb shell input keyevent 4 || true
 sleep 1
 
-# 4b) Per-site desktop layout toggle
+# 4b) Per-site switches: desktop layout, site dark, pull to refresh, permissions
 tap_nav 5
 sleep 2
-# The 1.9 More sheet has an extra tile row: scroll down so the per-site switches sit fully on screen before tapping them
-adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 45 / 100)) 400 || true
-sleep 2
-dump_ui 06a-more-desktop
+scroll_show "Desktop on amkderb.github.io" "06a-more-desktop" 8
 check "site desktop row" "Desktop on amkderb.github.io" "$OUT/06a-more-desktop.xml"
 check "more copy link tile" "Copy link" "$OUT/06a-more-desktop.xml"
 check "more read later tile" "Read later" "$OUT/06a-more-desktop.xml"
-check "more read later saved tick" "Read later ✓" "$OUT/06a-more-desktop.xml"
+check "more read later saved tick" "Read later \u2713" "$OUT/06a-more-desktop.xml"
 check "more reading list tile" "Reading list" "$OUT/06a-more-desktop.xml"
-tap_text "Desktop on amkderb.github.io" contains || true
-sleep 6
+scroll_tap "Desktop on amkderb.github.io" 6
 dump_ui 06a-more-desktop-on
 check "site desktop on" "Desktop layout here" "$OUT/06a-more-desktop-on.xml"
-tap_text "Desktop on amkderb.github.io" contains || true
-sleep 8
+scroll_tap "Desktop on amkderb.github.io" 8
 dump_ui 06a-more-desktop-off
 check "site desktop off again" "Mobile layout here" "$OUT/06a-more-desktop-off.xml"
-# 2.8: the zoom row pushes the site switches down: scroll so the site dark row is fully on screen before tapping
-adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 52 / 100)) 350 || true
-sleep 2
-dump_ui 06a-more-dark-row
+scroll_show "Dark on amkderb.github.io" "06a-more-dark-row" 5
 check "site dark row" "Dark on amkderb.github.io" "$OUT/06a-more-dark-row.xml"
 check "site dark row off" "Normal colours here" "$OUT/06a-more-dark-row.xml"
-tap_text "Dark on amkderb.github.io" exact || true
-sleep 4
+scroll_tap "Dark on amkderb.github.io" 4
 dump_ui 06a-more-dark-on
 check "site dark on" "Dark pages on this site" "$OUT/06a-more-dark-on.xml"
-tap_text "Dark on amkderb.github.io" exact || true
-sleep 4
+scroll_tap "Dark on amkderb.github.io" 4
 dump_ui 06a-more-dark-off
 check "site dark off again" "Normal colours here" "$OUT/06a-more-dark-off.xml"
-# 1.9: scroll the More sheet to its bottom tiles (Save offline, Duplicate tab, Close tab) and save the page offline
-adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+scroll_show "Pull to refresh on amkderb.github.io" "06a-more-pull" 5
+check "site pull row" "Pull to refresh on amkderb.github.io" "$OUT/06a-more-pull.xml"
+scroll_tap "Pull to refresh on amkderb.github.io" 2
+dump_ui 06a-more-pull-off
+check "site pull off here" "Pull to refresh off here" "$OUT/06a-more-pull-off.xml"
+scroll_tap "Pull to refresh on amkderb.github.io" 2
+dump_ui 06a-more-pull-on
+check "site pull back on" "Pull down at the top to refresh" "$OUT/06a-more-pull-on.xml"
+scroll_show "Permissions on amkderb.github.io" "06a-more-perm" 4
+check "site permissions row" "Permissions on amkderb.github.io" "$OUT/06a-more-perm.xml"
+scroll_tap "Permissions on amkderb.github.io" 2
+dump_ui 06a-perm-sheet
+check "permissions sheet" "Site permissions" "$OUT/06a-perm-sheet.xml"
+check "permissions camera row" "Camera" "$OUT/06a-perm-sheet.xml"
+check "permissions microphone row" "Microphone" "$OUT/06a-perm-sheet.xml"
+check "permissions location row" "Location" "$OUT/06a-perm-sheet.xml"
+check "permissions notifications row" "Notifications" "$OUT/06a-perm-sheet.xml"
+scroll_tap "Camera" 2
+dump_ui 06a-perm-camera-off
+check "permission blocked text" "Blocked on amkderb.github.io" "$OUT/06a-perm-camera-off.xml"
+scroll_tap "Camera" 2
+tap_text "Close sheet" exact || adb shell input keyevent 4 || true
 sleep 1
-adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+# scroll the More sheet down to Save offline and save the page offline
+tap_nav 5
 sleep 2
-dump_ui 06a-more-bottom
+scroll_show "Save offline" "06a-more-bottom" 8
 check "more save offline tile" "Save offline" "$OUT/06a-more-bottom.xml"
 check "more duplicate tab tile" "Duplicate tab" "$OUT/06a-more-bottom.xml"
 check "more close tab tile" "Close tab" "$OUT/06a-more-bottom.xml"
 check "more pin to home tile" "Pin to home" "$OUT/06a-more-bottom.xml"
 check "more hide element tile" "Hide element" "$OUT/06a-more-bottom.xml"
-tap_text "Save offline" exact || true
-sleep 5
+scroll_tap "Save offline" 5
 tap_nav 4
 sleep 2
 shot 06a2-offline-saved 1
@@ -571,6 +632,41 @@ if grep -q "Clear finished list" "$OUT/06a3-after-offline.xml"; then
   adb shell input keyevent 4 || true
   sleep 2
 fi
+# 2.9: saved pages viewer lists and reopens the offline page
+tap_nav 5
+sleep 2
+scroll_show "Saved pages" "06a4-more-saved" 5
+scroll_tap "Saved pages" 2
+dump_ui 06a4-offline-sheet
+check "saved pages sheet" "Saved pages" "$OUT/06a4-offline-sheet.xml"
+check "saved pages lists page" "Aurora Video Test" "$OUT/06a4-offline-sheet.xml"
+check "saved pages remove button" "Remove offline page" "$OUT/06a4-offline-sheet.xml"
+scroll_tap "Open" 6
+dump_ui 06a5-offline-open
+check "offline page reopened" "Aurora Video Test" "$OUT/06a5-offline-open.xml"
+# back to the test video page for the link menu and the rest
+tap_text "Address bar" contains || tap_xy $((W * 35 / 100)) 150
+sleep 1
+adb shell input text "amkderb.github.io/aurora-demo/test/video.html" || true
+sleep 1
+adb shell input keyevent 66 || true
+sleep 14
+kb_off
+# 2.9: full page screenshot + add to Home
+tap_nav 5
+sleep 2
+scroll_show "Full screenshot" "06a6-more-tools" 6
+check "more full screenshot tile here" "Full screenshot" "$OUT/06a6-more-tools.xml"
+check "more add to home tile here" "Add to Home" "$OUT/06a6-more-tools.xml"
+scroll_tap "Full screenshot" 6
+sleep 2
+tap_nav 5
+sleep 2
+scroll_show "Add to Home" "06a7-more-home" 6
+scroll_tap "Add to Home" 3
+sleep 2
+adb shell input keyevent 4 || true
+sleep 2
 
 # 5b) Long-press a link opens the link menu
 dump_ui 06b-before-longpress
@@ -656,13 +752,14 @@ dump_ui 06f-bookmarks-sorted
 check "bookmarks sort toggles" "A-Z" "$OUT/06f-bookmarks-sorted.xml"
 tap_text "Edit bookmark" exact || true
 sleep 1
-dump_ui 06f-bookmark-edit
+scroll_show "Save bookmark" "06f-bookmark-edit" 5
 check "bookmark editor opens" "Save bookmark" "$OUT/06f-bookmark-edit.xml"
 check "bookmark editor title field" "Bookmark name" "$OUT/06f-bookmark-edit.xml"
 check "bookmark editor link field" "Bookmark link" "$OUT/06f-bookmark-edit.xml"
-check "bookmark editor cancel" "Cancel" "$OUT/06f-bookmark-edit.xml"
-tap_text "Cancel" exact || true
-sleep 1
+check "bookmark editor folder field" "Bookmark folder" "$OUT/06f-bookmark-edit.xml"
+scroll_show "Cancel" "06f-bookmark-edit2" 4
+check "bookmark editor cancel" "Cancel" "$OUT/06f-bookmark-edit2.xml"
+scroll_tap "Cancel" 1
 dump_ui 06f-bookmarks-again
 check "bookmark editor closes" "Search bookmarks" "$OUT/06f-bookmarks-again.xml"
 tap_text "Search bookmarks" contains || true
@@ -703,6 +800,13 @@ shot 07-tabs 1
 dump_ui 07-tabs
 check "tabs sheet" "New tab" "$OUT/07-tabs.xml"
 check "tabs duplicate button" "Duplicate current tab" "$OUT/07-tabs.xml"
+check "tabs mute button" "Mute tab" "$OUT/07-tabs.xml"
+tap_text "Mute tab" exact || true
+sleep 2
+dump_ui 07-tabs-muted
+check "tabs unmute button" "Unmute tab" "$OUT/07-tabs-muted.xml"
+tap_text "Unmute tab" exact || true
+sleep 2
 tap_text "New tab" contains || true
 sleep 3
 shot 08-newtab 1
@@ -768,6 +872,16 @@ sleep 2
 shot 10c-closed-all 1
 dump_ui 10c-closed-all
 check "close all leaves one home tab" "AURORA" "$OUT/10c-closed-all.xml"
+# 2.9: restore last closed window from the Tabs sheet
+tap_nav 3
+sleep 2
+dump_ui 10b2-tabs-restore
+check "restore last window button" "Restore last window (1 tab)" "$OUT/10b2-tabs-restore.xml"
+tap_text "Restore last window (1 tab)" exact || true
+sleep 8
+kb_off
+dump_ui 10b3-restored-window
+check "restored window page" "test/video.html" "$OUT/10b3-restored-window.xml"
 
 # 8) Home button
 tap_nav 2
@@ -834,17 +948,12 @@ dump_ui 13-restored
 check "session restored page" "Example Domain" "$OUT/13-restored.xml"
 check "session restored url" "example.com" "$OUT/13-restored.xml"
 
-# 11) 1.9: Duplicate the current tab from the More sheet
+# 11) 2.9: Duplicate the current tab from the More sheet
 tap_nav 5
 sleep 2
-adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
-sleep 1
-adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
-sleep 2
-dump_ui 14-more-bottom
+scroll_show "Duplicate tab" "14-more-bottom" 9
 check "more save offline tile at end" "Save offline" "$OUT/14-more-bottom.xml"
-tap_text "Duplicate tab" exact || true
-sleep 4
+scroll_tap "Duplicate tab" 4
 tap_nav 3
 sleep 2
 shot 14-duplicate-tab 1
@@ -867,33 +976,23 @@ dump_ui 15b-youtube-detect
 check "youtube detect sonar button" "Download with Sonar" "$OUT/15b-youtube-detect.xml"
 check "youtube detect watch url" "www.youtube.com/watch?v=5_4WS58JiGI" "$OUT/15b-youtube-detect.xml"
 
-# 13) 2.8: Hide element picker on example.com, then the More sheet lists it and can show it again
+# 13) 2.9: Hide element picker on example.com, then the More sheet lists it and can show it again
 tap_text "Close" exact || adb shell input keyevent 4 || true
 sleep 1
-launch -a android.intent.action.VIEW -d "https://example.com/" | true
+launch -a android.intent.action.VIEW -d "https://example.com/" || true
 sleep 12
 kb_off
 tap_nav 5
 sleep 2
-adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
-sleep 1
-adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
-sleep 2
-tap_text "Hide element" exact || true
-sleep 3
+scroll_tap "Hide element" 3
 tap_text "Example Domain" exact || tap_xy $((W / 2)) $((H / 3)) || true
 sleep 3
 shot 16-hide-el-picked 1
 tap_nav 5
 sleep 2
-adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 45 / 100)) 400 || true
-sleep 1
-adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 45 / 100)) 400 || true
-sleep 2
-dump_ui 16-hide-el-row
+scroll_show "Show hidden on example.com" "16-hide-el-row" 8
 check "hidden element site row" "Show hidden on example.com" "$OUT/16-hide-el-row.xml"
-tap_text "Show hidden on example.com" contains || true
-sleep 2
+scroll_tap "Show hidden on example.com" 2
 dump_ui 16-hide-el-cleared
 if grep -q "Show hidden on example.com" "$OUT/16-hide-el-cleared.xml"; then echo "hidden element cleared: NO" >> "$OUT/checks.txt"; else echo "hidden element cleared: YES" >> "$OUT/checks.txt"; fi
 
@@ -965,6 +1064,66 @@ sleep 2
 adb shell input keyevent 4 || true
 sleep 1
 
+# 16) 2.9: bookmark folders, find match count, custom homepage URL
+launch -a android.intent.action.VIEW -d "https://example.com/" || true
+sleep 12
+kb_off
+tap_nav 5
+sleep 2
+scroll_tap "Bookmarks" 2
+sleep 1
+scroll_tap "Add bookmark" 2
+dump_ui 16-folder-editor
+check "bookmark folder field" "Bookmark folder" "$OUT/16-folder-editor.xml"
+scroll_tap "Bookmark name" 1
+adb shell input text "FolderTest" || true
+sleep 1
+adb shell input keyevent 4 || true
+sleep 1
+scroll_tap "Bookmark link" 1
+adb shell input text "example.com/study" || true
+sleep 1
+adb shell input keyevent 4 || true
+sleep 1
+scroll_tap "Bookmark folder" 1
+adb shell input text "Study" || true
+sleep 1
+adb shell input keyevent 4 || true
+sleep 1
+scroll_tap "Save bookmark" 2
+scroll_show "Folder: Study" "16-bookmark-folder" 6
+check "bookmark folder saved" "Folder: Study" "$OUT/16-bookmark-folder.xml"
+check "bookmark folder chip" "Study" "$OUT/16-bookmark-folder.xml"
+tap_text "Close sheet" exact || adb shell input keyevent 4 || true
+sleep 1
+# find match count on example.com
+tap_nav 5
+sleep 2
+scroll_tap "Find in page" 1
+sleep 1
+tap_text "Find in page" contains || true
+sleep 1
+adb shell input text "illustrative" || true
+sleep 3
+dump_ui 16-find-bar
+check "find match count" "/1" "$OUT/16-find-bar.xml"
+kb_off
+adb shell input keyevent 4 || true
+sleep 2
+# custom homepage URL in Settings
+tap_nav 5
+sleep 2
+scroll_tap "Settings" 2
+scroll_show "Homepage URL" "16-homepage" 6
+scroll_tap "Homepage URL" 1
+adb shell input text "example.com" || true
+sleep 1
+adb shell input keyevent 4 || true
+sleep 1
+scroll_tap "Save homepage" 2
+adb shell input keyevent 4 || true
+sleep 2
+
 # Logs
 adb logcat -d | tr -d '\r' | grep -iE "swipe back|pull to refresh" > "$OUT/swipe.txt" || true
 check "swipe back handled by app" "swipe back" "$OUT/swipe.txt"
@@ -984,6 +1143,14 @@ check "zoom logged" "zoom 125" "$OUT/aurora.txt"
 check "hide element picker started" "hide element: picker started" "$OUT/aurora.txt"
 check "element hidden logged" "hidden element host=example.com" "$OUT/aurora.txt"
 check "hidden cleared logged" "hidden cleared host=example.com" "$OUT/aurora.txt"
+check "homepage url saved log" "homepage url=example.com" "$OUT/aurora.txt"
+check "full page screenshot log" "full page screenshot name=aurora-full" "$OUT/aurora.txt"
+check "add to home log" "add to home url=" "$OUT/aurora.txt"
+check "site permission log" "permission set host=amkderb.github.io perm=camera" "$OUT/aurora.txt"
+check "pull setting log" "pull to refresh site host=amkderb.github.io disabled=true" "$OUT/aurora.txt"
+check "tab mute log" "tab mute on=true" "$OUT/aurora.txt"
+check "restore last window log" "restore last window tabs=1" "$OUT/aurora.txt"
+check "offline open log" "offline open name=" "$OUT/aurora.txt"
 check "download saved pdf" "download saved name=sample.pdf mime=application/pdf size=1424" "$OUT/aurora.txt"
 check "download saved zip" "download saved name=sample.zip mime=application/zip size=145" "$OUT/aurora.txt"
 check "download saved apk" "download saved name=sample.apk mime=application/vnd.android.package-archive size=5310" "$OUT/aurora.txt"

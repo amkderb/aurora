@@ -19,6 +19,7 @@ class TabState(val id: String, val isPrivate: Boolean) {
     var secure: Boolean by mutableStateOf(false)
     var desktop: Boolean by mutableStateOf(false)
     var error: String by mutableStateOf("")
+    var muted: Boolean by mutableStateOf(false)
 
     val label: String
         get() = when {
@@ -30,7 +31,7 @@ class TabState(val id: String, val isPrivate: Boolean) {
 }
 
 data class HistoryEntry(val url: String, val title: String, val time: Long)
-data class Bookmark(val url: String, val title: String, val time: Long)
+data class Bookmark(val url: String, val title: String, val time: Long, val folder: String = "")
 data class ReadingItem(val url: String, val title: String, val time: Long)
 data class TopSite(val host: String, val count: Int, val title: String, val url: String, val time: Long)
 
@@ -67,6 +68,8 @@ class DownloadEntry(
     var total: Long = totalBytes
     var status: String by mutableStateOf(status)
     var progress: Float by mutableStateOf(if (status == "done") 1f else 0f)
+    var speed: Float by mutableStateOf(0f)
+    var etaSec: Long by mutableStateOf(-1L)
 }
 
 data class VideoItem(val url: String, val kind: String, val title: String, val meta: String)
@@ -126,4 +129,28 @@ fun fmtTime(ms: Long): String {
     } catch (_: Throwable) {
         ""
     }
+}
+
+data class OfflinePage(
+    val url: String,
+    val title: String,
+    val name: String,
+    val uriString: String,
+    val path: String,
+    val time: Long
+)
+
+data class SitePermission(val host: String, val permission: String, val allowed: Boolean)
+
+fun fmtSpeed(bps: Float): String {
+    if (bps <= 0f) return ""
+    if (bps < 1024f) return "${bps.toInt()} B/s"
+    if (bps < 1048576f) return String.format(Locale.US, "%.0f KB/s", bps / 1024f)
+    return String.format(Locale.US, "%.1f MB/s", bps / 1048576f)
+}
+
+fun fmtEta(sec: Long): String {
+    if (sec <= 0L) return ""
+    val s = sec.coerceAtMost(5999L)
+    return if (s >= 60L) "${s / 60}:${String.format(Locale.US, "%02d", (s % 60).toInt())}" else "${s}s"
 }

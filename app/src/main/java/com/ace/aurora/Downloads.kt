@@ -18,6 +18,17 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 
+class PauseGate {
+    @Volatile var paused: Boolean = false
+    @Volatile var cancelled: Boolean = false
+}
+
+private fun waitIfPaused(gate: PauseGate?) {
+    while (gate != null && gate.paused && !gate.cancelled) {
+        try { Thread.sleep(120) } catch (_: InterruptedException) { break }
+    }
+}
+
 object Downloads {
     private const val TAG = "AuroraGecko"
 
@@ -152,6 +163,7 @@ object Downloads {
         name: String,
         mime: String,
         input: InputStream,
+        gate: PauseGate? = null,
         onProgress: (Long, Long) -> Unit
     ): Saved {
         val safeName = sanitizeFileName(name)
@@ -172,6 +184,7 @@ object Downloads {
                     val buf = ByteArray(64 * 1024)
                     var last = 0L
                     while (true) {
+                        waitIfPaused(gate)
                         val n = input.read(buf)
                         if (n <= 0) break
                         out.write(buf, 0, n)
@@ -204,7 +217,7 @@ object Downloads {
             var target = File(dir, safeName)
             try {
                 if (!dir.exists()) dir.mkdirs()
-                val total = copyToFile(input, target, onProgress)
+                val total = copyToFile(input, target, gate, onProgress)
                 if (total <= 0L) {
                     try { target.delete() } catch (_: Throwable) {}
                     throw IllegalStateException("The file was empty")
@@ -217,7 +230,7 @@ object Downloads {
                 try {
                     if (!fbDir.exists()) fbDir.mkdirs()
                     target = File(fbDir, safeName)
-                    val total = copyToFile(input, target, onProgress)
+                    val total = copyToFile(input, target, gate, onProgress)
                     if (total <= 0L) throw IllegalStateException("The file was empty")
                     val uri = providerUri(ctx, target)
                     Log.i(TAG, "download saved name=$safeName mime=$fileMime size=$total uri=$uri")
@@ -230,12 +243,13 @@ object Downloads {
         }
     }
 
-    private fun copyToFile(input: InputStream, target: File, onProgress: (Long, Long) -> Unit): Long {
+    private fun copyToFile(input: InputStream, target: File, gate: PauseGate? = null, onProgress: (Long, Long) -> Unit): Long {
         var total = 0L
         FileOutputStream(target).use { out ->
             val buf = ByteArray(64 * 1024)
             var last = 0L
             while (true) {
+                waitIfPaused(gate)
                 val n = input.read(buf)
                 if (n <= 0) break
                 out.write(buf, 0, n)

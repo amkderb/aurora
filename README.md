@@ -3,7 +3,7 @@
 Aurora is Ace's personal Android browser: GeckoView from Mozilla, Kotlin + Jetpack Compose UI, no Chromium and no WebView.
 Personal use only, free, no accounts, no ads, nothing leaves the phone except the pages you open (and WhatsApp / Sonar when you tap those buttons).
 
-- Package: `com.ace.aurora`, version 2.8 (versionCode 20)
+- Package: `com.ace.aurora`, version 2.9 (versionCode 21)
 - Engine: `org.mozilla.geckoview:geckoview:137.0.20250414091429` with the cold-start race guard (same as Bookworm 2.16)
 - Look: ink #070B12, emerald #3DDC84, gold #F4C95D, bold serif masthead
 - Signing: fixed `aurora.p12` key made once by the workflow and kept in the repo (the demo APK is signed with a different key, so uninstall the demo first)
@@ -38,6 +38,23 @@ GitHub Actions `Build APK` (Gradle 8.9, AGP 8.7.3, Kotlin 1.9.24, Compose BOM 20
 `Gauntlet` builds an x86_64 emulator APK, installs it on a Pixel 5 API 30 emulator, drives the flows and uploads screenshots and logs.
 
 Never set up for Google Play. Not built yet: profiles, sync.
+
+## What is new in 2.9
+
+- Downloads: pause and resume a running download from the Downloads sheet (the row shows Paused with its progress), and each running row shows its speed and time left (for example 820 KB/s, 0:42)
+- Save image: long-press an image link or image and tap Save image to fetch it through the tab with its cookies and save it to Downloads/Aurora
+- Full screenshot: More sheet Full screenshot captures the whole page in strips and saves one long PNG to Downloads/Aurora
+- Find in page shows how many matches there are and which one you are on (for example 2/7) and says No matches when there are none
+- Site permissions: More sheet Permissions on <site> opens a Site permissions sheet with Camera, Microphone, Location and Notifications, each allowed or blocked for that site only
+- Bookmark folders: the bookmark editor has a Bookmark folder field, bookmark rows show Folder: <name>, the Bookmarks sheet has an All folders filter, and folders are carried in backup and export
+- Add to Home: More sheet Add to Home puts the current page on the phone's home screen as a shortcut (on launchers that support it), without opening the shortcuts editor
+- Export reading.html: Settings > Backup saves the reading list as a Netscape reading.html file in Downloads/Aurora
+- Pull to refresh toggle: a switch in Settings turns pull-to-refresh on or off, and the More sheet has a per-site Pull to refresh on/off row for the page you are on
+- Custom homepage: Settings > Homepage lets you set a Homepage URL (or clear it for the Aurora home) and the home button opens it
+- Restore last window: the Tabs sheet keeps the last window you closed and a Restore last window (N tabs) button brings it back
+- Reader line spacing: Reader mode has a line spacing control from 1.35x to 2x, remembered with the other reader settings
+- Per-tab mute: the Tabs sheet has a Mute tab / Unmute tab button on each tab that pauses media in that tab only
+- Saved pages: More sheet Save offline keeps the page's HTML for reading with no connection, and Saved pages lists them to reopen or remove
 
 ## What is new in 2.8
 

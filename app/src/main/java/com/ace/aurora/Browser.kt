@@ -257,6 +257,7 @@ class AuroraBrowser(private val app: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val tabs = mutableStateListOf<TabState>()
     val closedTabs = mutableStateListOf<ClosedTab>()
+    val lastWindow = mutableStateListOf<ClosedTab>()
     var activeId by mutableStateOf("")
     var engineState by mutableStateOf("starting")
     var blocked by mutableStateOf(0)
@@ -276,6 +277,8 @@ class AuroraBrowser(private val app: Context) {
     private var trackingSwipe = false
     private var scrollAtTop = false
     private var pullFired = false
+    private val downloadGates = HashMap<String, PauseGate>()
+    private val dlSamples = HashMap<String, Pair<Long, Long>>()
 
     val activeTab: TabState?
         get() = tabs.firstOrNull { it.id == activeId }
@@ -538,6 +541,43 @@ class AuroraBrowser(private val app: Context) {
                 Log.i(TAG, "gecko: fullscreen $fullScreen")
             }
         })
+        session.setPermissionDelegate(object : GeckoSession.PermissionDelegate {
+            override fun onContentPermissionRequest(
+                session: GeckoSession,
+                uri: String?,
+                type: Int,
+                callback: GeckoSession.PermissionDelegate.Callback
+            ) {
+                val host = hostOf(uri ?: "")
+                val perm = when (type) {
+                    GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> "location"
+                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> "notifications"
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE,
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> "autoplay"
+                    else -> "other"
+                }
+                val allow = if (perm == "autoplay" || perm == "other") true else store.sitePermissionAllowed(host, perm)
+                Log.i(TAG, "permission $perm host=$host allowed=$allow")
+                try { if (allow) callback.grant() else callback.reject() } catch (_: Throwable) {}
+            }
+
+            override fun onMediaPermissionRequest(
+                session: GeckoSession,
+                uri: String?,
+                video: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+                audio: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+                callback: GeckoSession.PermissionDelegate.MediaCallback
+            ) {
+                val host = hostOf(uri ?: "")
+                val vAllow = video != null && video.isNotEmpty() && store.sitePermissionAllowed(host, "camera")
+                val aAllow = audio != null && audio.isNotEmpty() && store.sitePermissionAllowed(host, "microphone")
+                Log.i(TAG, "permission media host=$host camera=$vAllow microphone=$aAllow")
+                try {
+                    if (!vAllow && !aAllow) callback.reject()
+                    else callback.grant(if (vAllow) video!![0] else null, if (aAllow) audio!![0] else null)
+                } catch (_: Throwable) {}
+            }
+        })
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 tab.loading = true
@@ -585,6 +625,7 @@ class AuroraBrowser(private val app: Context) {
                     bridge.call("adsState", if (blockAdsOn) "on" else "off", timeoutMs = 1500)
                     bridge.call("adsSite", (if (siteBlock) "on" else "off") + "|" + siteHost, timeoutMs = 1500)
                     bridge.call("zoom", store.pageZoom.toString(), timeoutMs = 1500)
+                    bridge.call("mute", if (tab.muted) "on" else "off", timeoutMs = 1200)
                     val hideArr = JSONArray()
                     store.hiddenFor(siteHost).forEach { hideArr.put(it) }
                     bridge.call("hideEls", hideArr.toString(), timeoutMs = 1500)
@@ -826,6 +867,10 @@ class AuroraBrowser(private val app: Context) {
     }
 
     fun goHome() {
+        if (store.homepageUrl.isNotBlank()) {
+            openUrlInActiveTab(store.homepageUrl)
+            return
+        }
         val home = tabs.firstOrNull { it.isHome && it.session == null }
         if (home != null) {
             activeId = home.id
@@ -850,6 +895,12 @@ class AuroraBrowser(private val app: Context) {
     }
 
     fun closeAllTabs() {
+        lastWindow.clear()
+        ArrayList(tabs).forEach { t ->
+            if (!t.isHome && !t.isPrivate && t.url.startsWith("http")) {
+                lastWindow.add(ClosedTab(t.url, t.title.ifBlank { titleForUrl(t.url) }))
+            }
+        }
         ArrayList(tabs).forEach { t ->
             try {
                 t.session?.close()
@@ -861,6 +912,15 @@ class AuroraBrowser(private val app: Context) {
         tabs.add(t)
         activeId = t.id
         persistSession()
+    }
+
+    fun reopenLastWindow(): Int {
+        val list = ArrayList(lastWindow)
+        if (list.isEmpty()) return 0
+        lastWindow.clear()
+        list.reversed().forEach { c -> newTab(c.url) }
+        Log.i(TAG, "restore last window tabs=${list.size}")
+        return list.size
     }
 
     fun closeOtherTabs() {
@@ -1035,7 +1095,7 @@ class AuroraBrowser(private val app: Context) {
                     } else if (!pullFired && scrollAtTop && dy > pullDist && dy > abs(dx) * 1.4f) {
                         val h = geckoView?.height?.takeIf { it > 0 } ?: dm.heightPixels
                         val tab = activeTab
-                        if (downY < h * 0.5f && tab != null && !tab.isHome && !tab.loading) {
+                        if (downY < h * 0.5f && tab != null && !tab.isHome && !tab.loading && !store.isPullBlocked(hostOf(tab.url))) {
                             pullFired = true
                             Log.i(TAG, "gecko: pull to refresh ${tab.url}")
                             reload()
@@ -1089,6 +1149,66 @@ class AuroraBrowser(private val app: Context) {
         store.setSiteForceDark(host, next)
         applyForceDarkToActive()
         tip(if (next) "Dark pages on $host" else "Normal colours on $host")
+    }
+
+    fun toggleSitePull(host: String) {
+        if (host.isBlank()) return
+        val nowBlocked = !store.isPullBlocked(host)
+        store.setPullBlocked(host, nowBlocked)
+        tip(if (nowBlocked) "Pull to refresh off on $host" else "Pull to refresh on on $host")
+        Log.i(TAG, "pull to refresh site host=$host disabled=$nowBlocked")
+    }
+
+    fun setSitePermission(host: String, permission: String, allowed: Boolean) {
+        store.setSitePermission(host, permission, allowed)
+        Log.i(TAG, "permission set host=$host perm=$permission allowed=$allowed")
+    }
+
+    fun saveHomepage(raw: String) {
+        store.updateHomepageUrl(raw)
+        tip(if (store.homepageUrl.isBlank()) "Homepage cleared" else "Homepage saved")
+        Log.i(TAG, "homepage url=${store.homepageUrl}")
+    }
+
+    fun toggleTabMute(tab: TabState) {
+        tab.muted = !tab.muted
+        Log.i(TAG, "tab mute on=${tab.muted}")
+        scope.launch {
+            try { tab.bridge?.call("mute", if (tab.muted) "on" else "off", timeoutMs = 1500) } catch (_: Throwable) {}
+        }
+        tip(if (tab.muted) "Tab muted" else "Tab unmuted")
+    }
+
+    fun addToHomeScreen() {
+        val tab = activeTab
+        val url = if (tab != null && !tab.isHome && tab.url.startsWith("http")) tab.url else store.homepageUrl
+        if (!url.startsWith("http")) {
+            tip("Open a page first")
+            return
+        }
+        val title = (if (tab != null && !tab.isHome) tab.title else "").ifBlank { titleForUrl(url) }.take(40)
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            intent.setClassName(app.packageName, "com.ace.aurora.MainActivity")
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val icon = androidx.core.graphics.drawable.IconCompat.createWithResource(app, app.applicationInfo.icon)
+            val sc = androidx.core.content.pm.ShortcutInfoCompat.Builder(app, "aurora-site-" + url.hashCode())
+                .setShortName(title)
+                .setIcon(icon)
+                .setIntent(intent)
+                .build()
+            val supported = androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(app)
+            if (supported) {
+                androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(app, sc, null)
+                tip("Shortcut added to Home")
+            } else {
+                tip("This launcher doesn't add Home shortcuts")
+            }
+            Log.i(TAG, "add to home url=$url supported=$supported")
+        } catch (e: Throwable) {
+            tip("Couldn't add the shortcut")
+            Log.i(TAG, "add to home failed ${e.message}")
+        }
     }
 
     private fun applyForceDarkToActive() {
@@ -1355,6 +1475,35 @@ class AuroraBrowser(private val app: Context) {
         }
     }
 
+    suspend fun exportReadingHtml(): String {
+        val list = ArrayList(store.readingList)
+        val sb = StringBuilder()
+        sb.append("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n")
+        sb.append("<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n")
+        sb.append("<TITLE>Reading list</TITLE>\n<H1>Reading list</H1>\n<DL><p>\n")
+        for (r in list) {
+            val t = r.title.ifBlank { r.url }.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+            val u = r.url.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+            sb.append("    <DT><A HREF=\"$u\" ADD_DATE=\"${r.time / 1000}\">$t</A>\n")
+        }
+        sb.append("</DL><p>\n")
+        return try {
+            val bytes = sb.toString().toByteArray(Charsets.UTF_8)
+            val saved = withContext(Dispatchers.IO) {
+                Downloads.saveStream(app, "reading.html", "text/html", ByteArrayInputStream(bytes)) { _, _ -> }
+            }
+            val e = DownloadEntry(
+                UUID.randomUUID().toString(), "reading.html", "aurora://reading", "text/html",
+                saved.uriString, saved.path, System.currentTimeMillis(), saved.size, "done"
+            )
+            e.progress = 1f
+            store.addDownload(e)
+            "Exported ${list.size} reading list pages to ${saved.path}"
+        } catch (e: Throwable) {
+            "Export failed: ${e.message}"
+        }
+    }
+
     fun setSearchEngine(id: String) {
         store.updateSearchEngine(id)
         tip("Search engine: " + store.engineLabel(id))
@@ -1456,8 +1605,8 @@ class AuroraBrowser(private val app: Context) {
 
     fun removeBookmark(url: String) = store.removeBookmark(url)
 
-    fun addBookmark(title: String, url: String): Boolean {
-        val ok = store.addBookmarkManual(title, url)
+    fun addBookmark(title: String, url: String, folder: String = ""): Boolean {
+        val ok = store.addBookmarkManual(title, url, folder)
         tip(if (ok) "Bookmark saved" else "Enter a link first")
         return ok
     }
@@ -1473,8 +1622,8 @@ class AuroraBrowser(private val app: Context) {
         return added
     }
 
-    fun editBookmark(oldUrl: String, title: String, url: String): Boolean {
-        val ok = store.updateBookmark(oldUrl, title, url)
+    fun editBookmark(oldUrl: String, title: String, url: String, folder: String = ""): Boolean {
+        val ok = store.updateBookmark(oldUrl, title, url, folder)
         tip(if (ok) "Bookmark updated" else "Bookmark not found")
         return ok
     }
@@ -1581,6 +1730,8 @@ class AuroraBrowser(private val app: Context) {
             status = "downloading"
         )
         store.addDownload(entry)
+        val gate = PauseGate()
+        downloadGates[entry.id] = gate
         val nid = entry.id.hashCode()
         tip("Downloading $name")
         DownloadNotify.progress(app, nid, name, -1)
@@ -1588,10 +1739,11 @@ class AuroraBrowser(private val app: Context) {
             try {
                 var lastNotify = 0L
                 val saved = withContext(Dispatchers.IO) {
-                    Downloads.saveStream(app, name, mime, body) { done, total ->
+                    Downloads.saveStream(app, name, mime, body, gate) { done, total ->
                         if (total > 0) entry.total = total
                         entry.progress = if (entry.total > 0) (done.toFloat() / entry.total).coerceIn(0f, 1f) else 0f
                         val now = System.currentTimeMillis()
+                        trackProgress(entry, done, now)
                         if (now - lastNotify > 600L) {
                             lastNotify = now
                             val pct = if (entry.total > 0) (entry.progress * 100).toInt() else -1
@@ -1603,13 +1755,19 @@ class AuroraBrowser(private val app: Context) {
                 entry.path = saved.path
                 if (saved.size > 0) entry.total = saved.size
                 entry.progress = 1f
+                entry.speed = 0f
+                entry.etaSec = 0L
                 entry.status = "done"
+                downloadGates.remove(entry.id)
+                dlSamples.remove(entry.id)
                 store.updateDownload(entry)
                 DownloadNotify.done(app, nid, name, saved.path, saved.uriString, mime)
                 Log.i(TAG, "download done name=$name size=${saved.size} mime=$mime uri=${saved.uriString}")
                 tip("Saved to ${saved.path}")
             } catch (e: Throwable) {
                 entry.status = "failed"
+                downloadGates.remove(entry.id)
+                dlSamples.remove(entry.id)
                 store.updateDownload(entry)
                 DownloadNotify.failed(app, nid, name)
                 tip("Download failed: $name")
@@ -1660,6 +1818,53 @@ class AuroraBrowser(private val app: Context) {
         }
         store.removeDownload(e)
         downloadLink(e.url)
+    }
+
+    fun pauseDownload(e: DownloadEntry) {
+        if (e.status != "downloading") return
+        val gate = downloadGates[e.id]
+        if (gate != null) gate.paused = true
+        e.status = "paused"
+        e.speed = 0f
+        e.etaSec = -1L
+        store.updateDownload(e)
+        tip("Paused ${e.name}")
+        Log.i(TAG, "download paused name=${e.name}")
+    }
+
+    fun resumeDownload(e: DownloadEntry) {
+        if (e.status != "paused") return
+        val gate = downloadGates[e.id]
+        if (gate == null) {
+            store.removeDownload(e)
+            downloadLink(e.url)
+            return
+        }
+        gate.paused = false
+        e.status = "downloading"
+        store.updateDownload(e)
+        tip("Resumed ${e.name}")
+        Log.i(TAG, "download resumed name=${e.name}")
+    }
+
+    private fun trackProgress(entry: DownloadEntry, done: Long, now: Long) {
+        val prev = dlSamples[entry.id]
+        if (prev == null) {
+            dlSamples[entry.id] = Pair(now, done)
+            return
+        }
+        val dt = now - prev.first
+        if (dt < 400L) return
+        val db = (done - prev.second).coerceAtLeast(0L)
+        val inst = (db.toFloat() * 1000f / dt).coerceAtLeast(0f)
+        entry.speed = if (entry.speed > 0f) entry.speed * 0.45f + inst * 0.55f else inst
+        dlSamples[entry.id] = Pair(now, done)
+        entry.etaSec = if (entry.total > 0 && entry.speed > 1f) (((entry.total - done).coerceAtLeast(0L)) / entry.speed).toLong() else -1L
+    }
+
+    fun saveImageLink(rawUrl: String) {
+        Log.i(TAG, "save image link $rawUrl")
+        downloadLink(rawUrl)
     }
 
     private class PreparedDownload(val name: String, val mime: String, val bytes: ByteArray)
@@ -1750,16 +1955,19 @@ class AuroraBrowser(private val app: Context) {
                     status = "downloading"
                 )
                 store.addDownload(entry)
+                val gate = PauseGate()
+                downloadGates[entry.id] = gate
                 val nid = entry.id.hashCode()
                 DownloadNotify.progress(app, nid, name, -1)
                 tip("Downloading $name")
                 val input = withContext(Dispatchers.IO) { c.inputStream }
                 var lastNotify = 0L
                 val saved = withContext(Dispatchers.IO) {
-                    Downloads.saveStream(app, name, mime, input) { done, total ->
+                    Downloads.saveStream(app, name, mime, input, gate) { done, total ->
                         if (total > 0) entry.total = total
                         entry.progress = if (entry.total > 0) (done.toFloat() / entry.total).coerceIn(0f, 1f) else 0f
                         val now = System.currentTimeMillis()
+                        trackProgress(entry, done, now)
                         if (now - lastNotify > 600L) {
                             lastNotify = now
                             val pct = if (entry.total > 0) (entry.progress * 100).toInt() else -1
@@ -1771,7 +1979,11 @@ class AuroraBrowser(private val app: Context) {
                 entry.path = saved.path
                 if (saved.size > 0) entry.total = saved.size
                 entry.progress = 1f
+                entry.speed = 0f
+                entry.etaSec = 0L
                 entry.status = "done"
+                downloadGates.remove(entry.id)
+                dlSamples.remove(entry.id)
                 store.updateDownload(entry)
                 DownloadNotify.done(app, nid, name, saved.path, saved.uriString, mime)
                 tip("Saved to ${saved.path}")
@@ -2022,6 +2234,104 @@ class AuroraBrowser(private val app: Context) {
         }
     }
 
+    suspend fun fullPageScreenshot(): String {
+        val tab = activeTab ?: return "Nothing to capture"
+        if (tab.isHome) return "Open a page first"
+        if (tab.isPrivate) return "Screenshots are off in private tabs"
+        val gv = geckoView ?: return "Browser view not ready"
+        val raw = try { tab.bridge?.call("pageInfo", timeoutMs = 5000) } catch (_: Throwable) { null } ?: "null"
+        var pageH = 0
+        var viewH = 0
+        var origY = 0
+        try {
+            val o = JSONObject(raw)
+            pageH = o.optInt("h", 0)
+            viewH = o.optInt("vh", 0)
+            origY = o.optInt("y", 0)
+        } catch (_: Exception) {}
+        val stamp = android.text.format.DateFormat.format("yyyyMMdd-HHmmss", System.currentTimeMillis()).toString()
+        val name = "aurora-full-$stamp.png"
+        val shots = ArrayList<Bitmap>()
+        try {
+            if (pageH <= viewH + 40 || viewH <= 0) {
+                val bmp = awaitBitmap(gv.capturePixels()) ?: return "Couldn't take the screenshot"
+                shots.add(bmp)
+            } else {
+                var y = 0
+                var screens = 0
+                while (y < pageH && screens < 8) {
+                    try { tab.bridge?.call("scrollTo", y.toString(), timeoutMs = 2500) } catch (_: Throwable) {}
+                    delay(550)
+                    val bmp = awaitBitmap(gv.capturePixels()) ?: break
+                    shots.add(bmp)
+                    screens += 1
+                    y += viewH
+                }
+                try { tab.bridge?.call("scrollTo", origY.toString(), timeoutMs = 2500) } catch (_: Throwable) {}
+            }
+            if (shots.isEmpty()) return "Couldn't take the screenshot"
+            val w = shots[0].width
+            var total = 0
+            for (b in shots) total += b.height
+            val out = Bitmap.createBitmap(w, total, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(out)
+            var top = 0
+            for (b in shots) {
+                canvas.drawBitmap(b, 0f, top.toFloat(), null)
+                top += b.height
+            }
+            val saved = withContext(Dispatchers.IO) { Downloads.saveBitmap(app, name, out) }
+            val e = DownloadEntry(
+                UUID.randomUUID().toString(), name, tab.url, "image/png",
+                saved.uriString, saved.path, System.currentTimeMillis(), saved.size, "done"
+            )
+            e.progress = 1f
+            store.addDownload(e)
+            Log.i(TAG, "full page screenshot name=$name shots=${shots.size}")
+            return "Full page saved to ${saved.path}"
+        } catch (e: Throwable) {
+            return "Screenshot failed: ${e.message}"
+        }
+    }
+
+    fun openOfflinePage(page: OfflinePage) {
+        val f = File(File(app.filesDir, "offline"), page.name)
+        if (!f.exists()) {
+            tip("Saved page file is missing")
+            return
+        }
+        val bytes = try { f.readBytes() } catch (_: Throwable) { null }
+        if (bytes == null || bytes.isEmpty()) {
+            tip("Saved page file is missing")
+            return
+        }
+        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val dataUrl = "data:text/html;base64," + b64
+        val tab = activeTab ?: newTab(activate = true)
+        tab.isHome = false
+        tab.url = page.url
+        tab.title = page.title.ifBlank { titleForUrl(page.url) }
+        tab.error = ""
+        scope.launch {
+            if (!ensureEngine()) return@launch
+            if (!createSessionFor(tab)) return@launch
+            tab.loading = true
+            tab.progress = 5
+            try {
+                tab.session?.loadUri(dataUrl)
+            } catch (_: Throwable) {
+                tab.error = "Couldn't open the saved page"
+            }
+        }
+        Log.i(TAG, "offline open name=${page.name}")
+        tip("Opening saved page")
+    }
+
+    fun removeOfflinePage(page: OfflinePage) {
+        store.removeOfflinePage(page)
+        tip("Offline page removed")
+    }
+
     suspend fun saveOffline(): String {
         val tab = activeTab ?: return "Open a page first"
         if (tab.isHome || tab.session == null) return "Open a page first"
@@ -2055,6 +2365,12 @@ class AuroraBrowser(private val app: Context) {
             )
             e.progress = 1f
             store.addDownload(e)
+            try {
+                val dir = File(app.filesDir, "offline")
+                if (!dir.exists()) dir.mkdirs()
+                File(dir, name).writeBytes(bytes)
+            } catch (_: Throwable) {}
+            store.addOfflinePage(OfflinePage(tab.url, title.ifBlank { tab.title }, name, saved.uriString, saved.path, System.currentTimeMillis()))
             "Saved offline to ${saved.path}"
         } catch (e: Throwable) {
             "Offline save failed: ${e.message}"

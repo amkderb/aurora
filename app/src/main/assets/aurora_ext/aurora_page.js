@@ -565,6 +565,21 @@
     }
   }
 
+  var pageMuted = false;
+  function applyMute(on) {
+    pageMuted = !!on;
+    try {
+      var els = document.querySelectorAll("audio,video");
+      for (var i = 0; i < els.length; i++) { try { els[i].muted = pageMuted; } catch (e) {} }
+    } catch (e) {}
+    return { ok: true, muted: pageMuted };
+  }
+  try {
+    document.addEventListener("play", function (ev) {
+      if (pageMuted) { try { ev.target.muted = true; } catch (e) {} }
+    }, true);
+  } catch (e) {}
+
   port.onMessage.addListener(function (msg) {
     if (!msg) return;
     if (msg.id === undefined || msg.id === null) {
@@ -597,6 +612,20 @@
       respond(id, forceDark(msg.arg === "on"));
     } else if (op === "zoom") {
       respond(id, applyZoom(msg.arg));
+    } else if (op === "mute") {
+      respond(id, applyMute(msg.arg === "on"));
+    } else if (op === "pageInfo") {
+      var pInfoY = 0, pInfoH = 0, pInfoVh = 0;
+      try {
+        pInfoY = window.scrollY || 0;
+        pInfoVh = window.innerHeight || 0;
+        pInfoH = Math.max(document.documentElement ? document.documentElement.scrollHeight : 0, document.body ? document.body.scrollHeight : 0);
+      } catch (e) {}
+      respond(id, { ok: true, y: pInfoY, vh: pInfoVh, h: pInfoH });
+    } else if (op === "scrollTo") {
+      var pScrollY = parseInt(msg.arg || "0", 10) || 0;
+      try { window.scrollTo(0, pScrollY); } catch (e) {}
+      respond(id, { ok: true, y: pScrollY });
     } else if (op === "pickElement") {
       respond(id, startPicker());
     } else if (op === "hideEls") {

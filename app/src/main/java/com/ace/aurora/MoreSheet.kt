@@ -46,6 +46,9 @@ fun MoreSheet(
     siteDark: Boolean = false,
     pageZoom: Int = 100,
     hiddenCount: Int = 0,
+    sitePullDisabled: Boolean = false,
+    onToggleSitePull: () -> Unit = {},
+    onOpenPermissions: () -> Unit = {},
     isDefaultBrowser: Boolean,
     onSetDefaultBrowser: () -> Unit,
     onToggleAds: () -> Unit,
@@ -132,6 +135,12 @@ fun MoreSheet(
             MoreTile("Pin to home", Modifier.weight(1f), onClick = { onAction("pinhome") }) { HomeIcon(A.Gold, Modifier.size(20.dp)) }
             MoreTile("Hide element", Modifier.weight(1f), onClick = { onAction("hideelement") }) { FindIcon(A.Gold, Modifier.size(20.dp)) }
             Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MoreTile("Full screenshot", Modifier.weight(1f), onClick = { onAction("fullshot") }) { ShotIcon(A.Gold, Modifier.size(20.dp)) }
+            MoreTile("Add to Home", Modifier.weight(1f), onClick = { onAction("addhome") }) { HomeIcon(A.Gold, Modifier.size(20.dp)) }
+            MoreTile("Saved pages", Modifier.weight(1f), onClick = { onAction("offline") }) { ReaderIcon(A.Emerald, Modifier.size(20.dp)) }
         }
         Spacer(Modifier.height(10.dp))
         Row(
@@ -248,6 +257,26 @@ fun MoreSheet(
                         Text("SHOW", color = A.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().clickable { onToggleSitePull() }, verticalAlignment = Alignment.CenterVertically) {
+                    PlayIcon(A.Gold, Modifier.size(16.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Pull to refresh on $siteHost", color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (sitePullDisabled) "Pull to refresh off here" else "Pull down at the top to refresh", color = A.Muted, fontSize = 11.sp)
+                    }
+                    Text(if (sitePullDisabled) "OFF" else "ON", color = if (sitePullDisabled) A.Muted else A.Emerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().clickable { onOpenPermissions() }, verticalAlignment = Alignment.CenterVertically) {
+                    ShieldIcon(A.Gold, Modifier.size(16.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Permissions on $siteHost", color = A.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Camera, microphone, location, notifications", color = A.Muted, fontSize = 11.sp)
+                    }
+                    Text("\u203A", color = A.Muted, fontSize = 18.sp)
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -302,7 +331,7 @@ fun MoreSheet(
             }
         }
         Spacer(Modifier.height(10.dp))
-        FooterLine("Aurora 2.8 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 2.9 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

@@ -116,7 +116,7 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             StatsStrip(stats)
             Spacer(Modifier.height(12.dp))
-            FooterLine("AURORA 2.8 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+            FooterLine("AURORA 2.9 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
             Spacer(Modifier.height(10.dp))
         }
         }
@@ -181,7 +181,7 @@ fun PrivateHome(blocked: Int, blockAds: Boolean, onClosePrivate: () -> Unit) {
             Text(if (blockAds) "Shield ON" else "Shield OFF", color = A.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(16.dp))
-        FooterLine("AURORA 2.8 \u00b7 private tab \u00b7 nothing is saved")
+        FooterLine("AURORA 2.9 \u00b7 private tab \u00b7 nothing is saved")
         Spacer(Modifier.height(10.dp))
     }
 }

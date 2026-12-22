@@ -584,6 +584,10 @@ fun AuroraApp(
                         browser.linkMenu = null
                         browser.downloadLink(target.url)
                     },
+                    onSaveImage = {
+                        browser.linkMenu = null
+                        browser.saveImageLink(target.url)
+                    },
                     onSonar = {
                         browser.linkMenu = null
                         browser.sendToSonar(target.url)
@@ -625,6 +629,11 @@ fun AuroraApp(
                 siteDark = if (active != null && !active.isHome) browser.siteForceDarkOn(browser.hostOf(active.url)) else false,
                 pageZoom = browser.store.pageZoom,
                 hiddenCount = if (active != null && !active.isHome) browser.hiddenCount(browser.hostOf(active.url)) else 0,
+                sitePullDisabled = if (active != null && !active.isHome) browser.store.isPullBlocked(browser.hostOf(active.url)) else false,
+                onToggleSitePull = {
+                    if (active != null && !active.isHome) browser.toggleSitePull(browser.hostOf(active.url))
+                },
+                onOpenPermissions = { sheet = "permissions" },
                 isDefaultBrowser = isDefaultBrowser,
                 onSetDefaultBrowser = { sheet = ""; onSetDefaultBrowser() },
                 onToggleAds = { browser.setBlockAds(!browser.blockAdsOn) },
@@ -746,6 +755,15 @@ fun AuroraApp(
                             sheet = ""
                             browser.startHideElement()
                         }
+                        "fullshot" -> {
+                            sheet = ""
+                            scope.launch { tip(browser.fullPageScreenshot()) }
+                        }
+                        "addhome" -> {
+                            sheet = ""
+                            browser.addToHomeScreen()
+                        }
+                        "offline" -> sheet = "offline"
                         else -> sheet = ""
                     }
                 }
@@ -798,6 +816,13 @@ fun AuroraApp(
                     browser.reopenClosedTab()
                     sheet = ""
                 },
+                lastWindowCount = browser.lastWindow.size,
+                onRestoreWindow = {
+                    val n = browser.reopenLastWindow()
+                    tip(if (n > 0) "Restored $n " + (if (n == 1) "tab" else "tabs") else "No closed window")
+                    sheet = ""
+                },
+                onMuteTab = { t -> browser.toggleTabMute(t) },
                 onNewTab = { browser.newTab(); sheet = "" },
                 onNewPrivate = {
                     sheet = ""
@@ -844,6 +869,9 @@ fun AuroraApp(
                 httpsOnly = browser.store.httpsOnly,
                 clearOnExit = browser.store.clearOnExit,
                 sendDnt = browser.store.sendDnt,
+                homepageUrl = browser.store.homepageUrl,
+                onSaveHomepage = { u -> browser.saveHomepage(u) },
+                onExportReading = { scope.launch { tip(browser.exportReadingHtml()) } },
                 deviceSecure = deviceSecure,
                 onTogglePrivateLock = {
                     if (!browser.store.privateLock && !deviceSecure) {
@@ -917,6 +945,8 @@ fun AuroraApp(
                 onShare = { browser.shareDownload(it) },
                 onDelete = { browser.deleteDownloadFile(it) },
                 onRetry = { browser.retryDownload(it) },
+                onPause = { browser.pauseDownload(it) },
+                onResume = { browser.resumeDownload(it) },
                 onClear = { browser.clearFinishedDownloads() },
                 onClose = { sheet = "" }
             )
@@ -939,8 +969,8 @@ fun AuroraApp(
                     browser.openInNewTab(bm.url)
                 },
                 onRemove = { bm -> browser.removeBookmark(bm.url) },
-                onEdit = { oldUrl, title, url -> browser.editBookmark(oldUrl, title, url) },
-                onAdd = { title, url -> browser.addBookmark(title, url) },
+                onEdit = { oldUrl, title, url, folder -> browser.editBookmark(oldUrl, title, url, folder) },
+                onAdd = { title, url, folder -> browser.addBookmark(title, url, folder) },
                 onClose = { sheet = "" }
             )
         }
@@ -1023,6 +1053,41 @@ fun AuroraApp(
                     browser.store.clearReadingList()
                     tip("Reading list cleared")
                 },
+                onClose = { sheet = "" }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = sheet == "permissions",
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            val permHost = if (active != null && !active.isHome) browser.hostOf(active.url) else ""
+            PermissionsSheet(
+                host = permHost,
+                camera = browser.store.sitePermissionAllowed(permHost, "camera"),
+                microphone = browser.store.sitePermissionAllowed(permHost, "microphone"),
+                location = browser.store.sitePermissionAllowed(permHost, "location"),
+                notifications = browser.store.sitePermissionAllowed(permHost, "notifications"),
+                onToggle = { perm, allowed -> browser.setSitePermission(permHost, perm, allowed) },
+                onClose = { sheet = "more" }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = sheet == "offline",
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(140))
+        ) {
+            OfflinePagesSheet(
+                items = browser.store.offlinePages.toList(),
+                onOpen = { page ->
+                    sheet = ""
+                    browser.openOfflinePage(page)
+                },
+                onRemove = { page -> browser.removeOfflinePage(page) },
                 onClose = { sheet = "" }
             )
         }

@@ -61,6 +61,9 @@ fun SettingsSheet(
     httpsOnly: Boolean = false,
     clearOnExit: Boolean = false,
     sendDnt: Boolean = false,
+    homepageUrl: String = "",
+    onSaveHomepage: (String) -> Unit = {},
+    onExportReading: () -> Unit = {},
     deviceSecure: Boolean = false,
     onTogglePrivateLock: () -> Unit = {},
     onToggleHttpsOnly: () -> Unit = {},
@@ -86,6 +89,7 @@ fun SettingsSheet(
 ) {
     var engineName by remember { mutableStateOf("") }
     var engineUrl by remember { mutableStateOf("") }
+    var homeUrl by remember { mutableStateOf(homepageUrl) }
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Color(0xFF0C1420)).border(1.dp, A.Line, shape)
@@ -121,6 +125,35 @@ fun SettingsSheet(
             if (SEARCH_ENGINES.size < 6) Spacer(Modifier.weight(1f))
         }
         Spacer(Modifier.height(18.dp))
+        Text("HOMEPAGE", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card)
+                .border(1.dp, A.Line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (homeUrl.isEmpty()) Text("Homepage URL (blank for Aurora home)", color = A.Muted, fontSize = 13.sp, maxLines = 1)
+                BasicTextField(
+                    value = homeUrl,
+                    onValueChange = { homeUrl = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = A.Text, fontSize = 13.sp),
+                    cursorBrush = SolidColor(A.Emerald),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Homepage URL" }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                .border(1.dp, A.Emerald, RoundedCornerShape(16.dp))
+                .clickable { onSaveHomepage(homeUrl) }.padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Save homepage", color = A.Emerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
         Text("DEFAULT BROWSER", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Row(
@@ -326,6 +359,15 @@ fun SettingsSheet(
         ) {
             Text("Export history.html", color = A.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Card)
+                .border(1.dp, A.Gold, RoundedCornerShape(16.dp))
+                .clickable { onExportReading() }.padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Export reading.html", color = A.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
         Spacer(Modifier.height(18.dp))
         Text("IMPORT FROM CHROME", color = A.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
@@ -482,7 +524,7 @@ fun SettingsSheet(
             }
         }
         Spacer(Modifier.height(12.dp))
-        FooterLine("Aurora 2.8 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
+        FooterLine("Aurora 2.9 \u00b7 GeckoView engine \u00b7 nothing leaves your phone")
         Spacer(Modifier.height(8.dp))
     }
 }

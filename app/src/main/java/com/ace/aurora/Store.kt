@@ -39,6 +39,8 @@ class AuroraStore(private val ctx: Context) {
         private set
     var pageZoom: Int by mutableStateOf(prefs.getInt("page_zoom", 100))
         private set
+    var homepageUrl: String by mutableStateOf(prefs.getString("homepage_url", "") ?: "")
+        private set
     val hiddenEls = mutableStateListOf<String>()
     val allowedSites = mutableStateListOf<String>()
     val desktopSites = mutableStateListOf<String>()
@@ -46,6 +48,9 @@ class AuroraStore(private val ctx: Context) {
     val customEngines = mutableStateListOf<CustomEngine>()
     val darkSites = mutableStateListOf<String>()
     val lightSites = mutableStateListOf<String>()
+    val noPullSites = mutableStateListOf<String>()
+    val offlinePages = mutableStateListOf<OfflinePage>()
+    val sitePermissions = mutableStateListOf<SitePermission>()
 
     init {
         loadHistory()
@@ -58,6 +63,9 @@ class AuroraStore(private val ctx: Context) {
         loadCustomEngines()
         loadDarkSites()
         loadHiddenEls()
+        loadNoPullSites()
+        loadOfflinePages()
+        loadSitePermissions()
     }
 
     fun updateSearchEngine(id: String) {
@@ -355,7 +363,7 @@ class AuroraStore(private val ctx: Context) {
         root.put("version", 1)
         root.put("exported", System.currentTimeMillis())
         val b = JSONArray()
-        bookmarks.forEach { b.put(JSONObject().put("u", it.url).put("t", it.title).put("d", it.time)) }
+        bookmarks.forEach { b.put(JSONObject().put("u", it.url).put("t", it.title).put("d", it.time).put("f", it.folder)) }
         root.put("bookmarks", b)
         val h = JSONArray()
         history.forEach { h.put(JSONObject().put("u", it.url).put("t", it.title).put("d", it.time)) }
@@ -406,7 +414,7 @@ class AuroraStore(private val ctx: Context) {
                     val o = b.optJSONObject(i) ?: continue
                     val u = o.optString("u", "")
                     if (u.isBlank()) continue
-                    bookmarks.add(Bookmark(u, o.optString("t", ""), o.optLong("d", 0L)))
+                    bookmarks.add(Bookmark(u, o.optString("t", ""), o.optLong("d", 0L), o.optString("f", "")))
                 }
                 saveBookmarks()
             }
@@ -716,7 +724,7 @@ class AuroraStore(private val ctx: Context) {
             saveBookmarks()
             return false
         }
-        bookmarks.add(0, Bookmark(url, title.trim().take(140), System.currentTimeMillis()))
+        bookmarks.add(0, Bookmark(url, title.trim().take(140), System.currentTimeMillis(), ""))
         saveBookmarks()
         return true
     }
@@ -728,25 +736,25 @@ class AuroraStore(private val ctx: Context) {
     }
 
     @Synchronized
-    fun addBookmarkManual(rawTitle: String, rawUrl: String): Boolean {
+    fun addBookmarkManual(rawTitle: String, rawUrl: String, folder: String = ""): Boolean {
         val u = fixBookmarkUrl(rawUrl)
         if (u.isBlank()) return false
         val title = rawTitle.trim().take(140).ifBlank { titleForUrl(u) }
         bookmarks.removeAll { it.url == u }
-        bookmarks.add(0, Bookmark(u, title, System.currentTimeMillis()))
+        bookmarks.add(0, Bookmark(u, title, System.currentTimeMillis(), folder.trim().take(40)))
         saveBookmarks()
         return true
     }
 
     @Synchronized
-    fun updateBookmark(oldUrl: String, rawTitle: String, rawUrl: String): Boolean {
+    fun updateBookmark(oldUrl: String, rawTitle: String, rawUrl: String, folder: String = ""): Boolean {
         val idx = bookmarks.indexOfFirst { it.url == oldUrl }
         if (idx < 0) return false
         val u = fixBookmarkUrl(rawUrl)
         if (u.isBlank()) return false
         val old = bookmarks[idx]
         val title = rawTitle.trim().take(140).ifBlank { titleForUrl(u) }
-        bookmarks[idx] = Bookmark(u, title, old.time)
+        bookmarks[idx] = Bookmark(u, title, old.time, folder.trim().take(40))
         val seen = HashSet<String>()
         val kept = ArrayList<Bookmark>()
         for (b in bookmarks) {
@@ -772,7 +780,7 @@ class AuroraStore(private val ctx: Context) {
     private fun saveBookmarks() {
         try {
             val arr = JSONArray()
-            ArrayList(bookmarks).forEach { arr.put(JSONObject().put("u", it.url).put("t", it.title).put("d", it.time)) }
+            ArrayList(bookmarks).forEach { arr.put(JSONObject().put("u", it.url).put("t", it.title).put("d", it.time).put("f", it.folder)) }
             bookmarksFile().writeText(arr.toString())
         } catch (_: Throwable) {}
     }
@@ -787,7 +795,7 @@ class AuroraStore(private val ctx: Context) {
                 val o = arr.optJSONObject(i) ?: continue
                 val u = o.optString("u", "")
                 if (u.isBlank()) continue
-                out.add(Bookmark(u, o.optString("t", ""), o.optLong("d", 0L)))
+                out.add(Bookmark(u, o.optString("t", ""), o.optLong("d", 0L), o.optString("f", "")))
             }
             bookmarks.clear()
             bookmarks.addAll(out)
@@ -977,4 +985,101 @@ class AuroraStore(private val ctx: Context) {
     }
 
     fun lastImport(): String = prefs.getString("last_import", "") ?: ""
+
+    // ---- 2.9: homepage, per-site pull, offline pages, site permissions ----
+    fun updateHomepageUrl(raw: String) {
+        homepageUrl = raw.trim()
+        prefs.edit().putString("homepage_url", homepageUrl).apply()
+    }
+
+    private fun loadNoPullSites() {
+        noPullSites.clear()
+        val raw = prefs.getString("no_pull_sites", "") ?: ""
+        if (raw.isNotBlank()) raw.split("\n").forEach { if (it.isNotBlank()) noPullSites.add(it.trim()) }
+    }
+
+    private fun saveNoPullSites() {
+        prefs.edit().putString("no_pull_sites", noPullSites.joinToString("\n")).apply()
+    }
+
+    fun isPullBlocked(host: String): Boolean = host.isNotBlank() && noPullSites.any { it == host }
+
+    fun setPullBlocked(host: String, on: Boolean) {
+        if (host.isBlank()) return
+        noPullSites.removeAll { it == host }
+        if (on) noPullSites.add(host)
+        saveNoPullSites()
+    }
+
+    private fun offlineFile() = File(ctx.filesDir, "offline_pages.json")
+
+    private fun saveOfflinePages() {
+        try {
+            val arr = JSONArray()
+            ArrayList(offlinePages).forEach {
+                arr.put(JSONObject().put("u", it.url).put("t", it.title).put("n", it.name).put("uri", it.uriString).put("p", it.path).put("d", it.time))
+            }
+            offlineFile().writeText(arr.toString())
+        } catch (_: Throwable) {}
+    }
+
+    private fun loadOfflinePages() {
+        try {
+            val f = offlineFile()
+            if (!f.exists()) return
+            val arr = JSONArray(f.readText())
+            val out = ArrayList<OfflinePage>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val n = o.optString("n", "")
+                if (n.isBlank()) continue
+                out.add(OfflinePage(o.optString("u", ""), o.optString("t", ""), n, o.optString("uri", ""), o.optString("p", ""), o.optLong("d", 0L)))
+            }
+            offlinePages.clear()
+            offlinePages.addAll(out)
+        } catch (_: Throwable) {}
+    }
+
+    @Synchronized
+    fun addOfflinePage(page: OfflinePage) {
+        offlinePages.removeAll { it.name == page.name && it.url == page.url }
+        offlinePages.add(0, page)
+        saveOfflinePages()
+    }
+
+    @Synchronized
+    fun removeOfflinePage(page: OfflinePage) {
+        offlinePages.removeAll { it.name == page.name && it.url == page.url }
+        saveOfflinePages()
+        try { File(File(ctx.filesDir, "offline"), page.name).delete() } catch (_: Throwable) {}
+    }
+
+    private fun loadSitePermissions() {
+        sitePermissions.clear()
+        val raw = prefs.getString("site_perms", "") ?: ""
+        if (raw.isBlank()) return
+        raw.split("\n").forEach { line ->
+            val p = line.split("|")
+            if (p.size >= 3 && p[0].isNotBlank() && p[1].isNotBlank()) sitePermissions.add(SitePermission(p[0], p[1], p[2] == "1"))
+        }
+    }
+
+    private fun saveSitePermissions() {
+        prefs.edit().putString("site_perms", sitePermissions.joinToString("\n") {
+            it.host + "|" + it.permission + "|" + (if (it.allowed) "1" else "0")
+        }).apply()
+    }
+
+    fun sitePermissionAllowed(host: String, permission: String): Boolean {
+        if (host.isBlank()) return false
+        val e = sitePermissions.lastOrNull { it.host == host && it.permission == permission }
+        return e?.allowed ?: true
+    }
+
+    fun setSitePermission(host: String, permission: String, allowed: Boolean) {
+        if (host.isBlank() || permission.isBlank()) return
+        sitePermissions.removeAll { it.host == host && it.permission == permission }
+        sitePermissions.add(SitePermission(host, permission, allowed))
+        saveSitePermissions()
+    }
 }
